@@ -326,9 +326,18 @@ func _public_members() -> Array:
 func _direct_ws_url() -> String:
 	return "%s/realtime/v1/websocket?apikey=%s&vsn=1.0.0" % [Online.SUPABASE_URL.replace("https://", "wss://"), Online.SUPABASE_KEY]
 
-## The relay endpoint: <relay>/ws?upstream=<encoded direct Supabase ws URL>.
+## Base64url (no padding, URL-safe alphabet) - hides the blocked host name
+## from network filters that inspect the request URL.
+func _b64url(raw: String) -> String:
+	var b := Marshalls.raw_to_base64(raw.to_utf8_buffer())
+	b = b.replace("+", "-").replace("/", "_")
+	while b.ends_with("="):
+		b = b.substr(0, b.length() - 1)
+	return b
+
+## The relay endpoint: <relay>/ws?b=<base64url of the direct Supabase ws URL>.
 func _relay_ws_url() -> String:
-	return "%s/ws?upstream=%s" % [relay_url, _direct_ws_url().uri_encode()]
+	return "%s/ws?b=%s" % [relay_url, _b64url(_direct_ws_url())]
 
 func _ws_url() -> String:
 	return _relay_ws_url() if via_relay else _direct_ws_url()

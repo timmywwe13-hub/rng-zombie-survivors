@@ -5,7 +5,11 @@
 // on a host name the filter allows and forwards raw WebSocket frames to
 // Supabase Realtime, so the game protocol is unchanged.
 //
-//   wss://<relay-host>/ws?upstream=<encodeURIComponent(wss://<project>.supabase.co/realtime/v1/websocket?apikey=...&vsn=1.0.0)>
+//   wss://<relay-host>/ws?b=<base64url(wss://<project>.supabase.co/realtime/v1/websocket?apikey=...&vsn=1.0.0)>
+//
+// The upstream URL is base64url-encoded in the `b` parameter so network
+// filters cannot see the blocked host name in the request URL. The older
+// `?upstream=<url-encoded url>` form is still accepted.
 //
 // It is a dumb byte pipe: no game state, no accounts, nothing stored. Only
 // *.supabase.co Realtime URLs are accepted so the relay cannot be used as an
@@ -31,6 +35,21 @@ function allowedUpstream(raw) {
   return u.toString();
 }
 
+function decodeB64Url(s) {
+  try {
+    s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return Buffer.from(s, 'base64').toString('utf8');
+  } catch (e) { return ''; }
+}
+
+// Upstream comes from `?b=` (base64url) or the legacy `?upstream=` (urlencoded).
+function upstreamFromQuery(url) {
+  const b = url.searchParams.get('b');
+  const raw = b ? decodeB64Url(b) : (url.searchParams.get('upstream') || '');
+  return allowedUpstream(raw);
+}
+
 const server = http.createServer((req, res) => {
   if (req.url === '/health' || req.url === '/') {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -47,7 +66,7 @@ server.on('upgrade', (req, socket, head) => {
   let url;
   try { url = new URL(req.url, 'http://relay.local'); } catch (e) { socket.destroy(); return; }
   if (url.pathname !== '/ws') { socket.destroy(); return; }
-  const upstream = allowedUpstream(url.searchParams.get('upstream') || '');
+  const upstream = upstreamFromQuery(url);
   if (!upstream) {
     socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
     socket.destroy();

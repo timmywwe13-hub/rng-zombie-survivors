@@ -5,7 +5,8 @@ const WebSocket = require(path.join(__dirname, '..', 'relay', 'node_modules', 'w
 const KEY = 'sb_publishable_I8IzmI1anP_A8c1jqjeFVQ_Q9rO5VYA';
 const upstream = 'wss://wrnsgderoroqvommsskp.supabase.co/realtime/v1/websocket?apikey=' + KEY + '&vsn=1.0.0';
 const relayBase = process.argv[2] || 'ws://127.0.0.1:8787';
-const url = process.env.DIRECT ? upstream : relayBase + '/ws?upstream=' + encodeURIComponent(upstream);
+const b64url = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const url = process.env.DIRECT ? upstream : relayBase + '/ws?' + (process.env.LEGACY ? 'upstream=' + encodeURIComponent(upstream) : 'b=' + b64url(upstream));
 const code = 'RLT' + Math.random().toString(36).slice(2, 4).toUpperCase();
 const topic = 'realtime:room:rngcoop_' + code;
 let seen = { 1: [], 2: [] };

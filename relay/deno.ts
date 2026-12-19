@@ -88,7 +88,17 @@ Deno.serve((req: Request): Response | Promise<Response> => {
   if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return new Response("expected websocket upgrade", { status: 426 });
   }
-  const rawUp = url.searchParams.get("upstream") ?? "";
+  let rawUp = url.searchParams.get("upstream") ?? "";
+  const b = url.searchParams.get("b");
+  if (b) {
+    try {
+      let s = b.replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      rawUp = atob(s);
+    } catch {
+      rawUp = "";
+    }
+  }
   const upstreamUrl = allowedUpstream(rawUp);
   if (!upstreamUrl) return new Response("upstream not allowed", { status: 403 });
   if (upstreamCount >= MAX_UPSTREAM) return new Response("busy", { status: 503 });
