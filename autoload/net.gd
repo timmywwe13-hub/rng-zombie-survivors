@@ -37,6 +37,9 @@ const SNAPSHOT_HZ := 12.0
 const INPUT_HZ := 20.0
 const PING_INTERVAL := 2.0
 const CONNECT_TIMEOUT := 12.0
+# Free relay hosts (Render/Railway) sleep when idle and can take up to a minute
+# to wake on the first connection, so the relay path waits much longer.
+const RELAY_CONNECT_TIMEOUT := 75.0
 const MAX_PAYLOAD_BYTES := 6000
 const ROOM_PREFIX := "rngcoop"
 const ROOM_TTL_MS := 10 * 60 * 1000
@@ -353,7 +356,7 @@ func _connect_ws() -> void:
 	connecting = true
 	connected = false
 	status_text = "CONNECTING VIA RELAY..." if via_relay else "CONNECTING..."
-	_join_deadline_ms = Time.get_ticks_msec() + int(CONNECT_TIMEOUT * 1000.0)
+	_join_deadline_ms = Time.get_ticks_msec() + int((RELAY_CONNECT_TIMEOUT if via_relay else CONNECT_TIMEOUT) * 1000.0)
 	_heartbeat_ms = Time.get_ticks_msec() + 25000
 
 func _close_ws() -> void:
@@ -367,7 +370,7 @@ func _handle_connect_fail(msg: String) -> void:
 	if active and via_relay:
 		# The relay itself could not be reached: most likely the filter blocks
 		# that host name too. Say so, and note the room code was not live.
-		msg = msg + " The relay host (%s) could not be reached from this network - it may be blocked too. Try a different relay URL." % relay_url.get_slice("://", 1).get_slice("/", 0)
+		msg = msg + " The relay host (%s) could not be reached or is still waking up (free hosts sleep when idle). Wait a few seconds and try again." % relay_url.get_slice("://", 1).get_slice("/", 0)
 	elif active and relay_url == "":
 		# Direct only and nothing else to try: explain the likely cause.
 		msg = msg + " If a school or work filter blocks supabase.co, put a RELAY URL in this panel (or add ?relay=wss://host to the page link)."

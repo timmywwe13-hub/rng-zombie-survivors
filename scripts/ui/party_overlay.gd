@@ -342,7 +342,7 @@ func _refresh() -> void:
 	elif Net.is_guest() and in_room:
 		hint_label.text = "READY UP, then wait for the host to START RUN."
 	elif Net.connecting:
-		hint_label.text = "Connecting to the room..."
+		hint_label.text = "Connecting through the relay... (a free relay can take up to a minute to wake)" if Net.via_relay else "Connecting to the room..."
 	else:
 		hint_label.text = "HOST A ROOM to create a code, or type a friend's code and JOIN."
 	# Roster rows.
