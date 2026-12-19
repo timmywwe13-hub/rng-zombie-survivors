@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://ugu24lnron3w"]
+
+[ext_resource type="Script" uid="uid://cqo58moq1vp6b" path="res://scripts/game/damage_number.gd" id="1_dmg"]
+
+[node name="DamageNumber" type="Node2D" unique_id=1978682349]
+script = ExtResource("1_dmg")

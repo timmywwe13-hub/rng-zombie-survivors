@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070a08">
+<title>RNG Zombie Survivors — v2.1.0, 40 waves of pure roll</title>
+<meta name="description" content="A top-down survival roguelite where every level-up is a gamble. Now on patch 2.1.0 (Deep Constellation) with Winterfest live. Draft three random cards, evolve your weapons and clear 40 waves — free in your browser.">
+<meta property="og:title" content="RNG Zombie Survivors — v2.1.0, 40 waves of pure roll">
+<meta property="og:description" content="Patch 2.1.0 is live: two new skill-tree branches, bulk buy and Winterfest. Draft wild upgrades, evolve your arsenal and outlast the horde — free in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="media/hero.webp">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="media/hero.webp" fetchpriority="high">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="fx-grain" aria-hidden="true"></div>
+<canvas class="fx-field" id="field" aria-hidden="true"></canvas>
+<div class="fx-progress" aria-hidden="true"><i id="scrollBar"></i></div>
+
+<a class="skip" href="#draft">Skip to the draft lab</a>
+
+<header class="nav" id="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top">
+      <img src="icon.svg" alt="" width="34" height="34">
+      <span>RNG <em>Zombie</em> Survivors</span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="#draft">Draft lab</a>
+      <a href="#game">The game</a>
+      <a href="#patch">2.1</a>
+      <a href="#screens">Screens</a>
+      <a href="#bestiary">Bestiary</a>
+      <a href="#progression">Progression</a>
+      <a href="#winterfest">Winterfest</a>
+    </nav>
+    <a class="btn btn-play btn-sm" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play free <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <div class="garland" id="garland" aria-hidden="true"><svg viewBox="0 0 100 44" preserveAspectRatio="none"><path d="M0 2 Q50 40 100 2" vector-effect="non-scaling-stroke"/></svg></div>
+  <div class="hero-in">
+    <div class="hero-copy">
+      <p class="badge"><span class="pulse"></span>v2.1.0 · Deep Constellation · free in browser</p>
+      <h1>One run.<br><span class="accent-word">Infinite</span><br>rolls.</h1>
+      <p class="hero-sub">Move to dodge. The gun aims itself. Every level-up hands you three random cards and dares you to commit — then the horde gets faster, meaner and a lot more numerous.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play in your browser <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-ghost" href="#draft">Roll a draft right here</a>
+      </div>
+      <ul class="hero-facts">
+        <li>No install</li><li>No account</li><li>Keyboard · gamepad · touch</li><li>Winterfest live now</li>
+      </ul>
+    </div>
+
+    <div class="hero-stage" id="stage">
+      <div class="stage-glow" aria-hidden="true"></div>
+      <figure class="screen" id="screen">
+        <div class="screen-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><em>rng-zs · live capture</em><b>REC</b></div>
+        <img src="media/hero.webp" alt="Siege Warden boss fight in RNG Zombie Survivors, showing the boss health bar, wave counter and Souls bank" width="1200" height="675" fetchpriority="high">
+        <div class="brackets" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <figcaption class="screen-tag">WAVE 20 · SIEGE WARDEN · 1800 HP</figcaption>
+      </figure>
+      <div class="chip chip-a" data-depth="30"><b>THREAT</b><span>Level 1 → 10</span></div>
+      <div class="chip chip-b" data-depth="55"><b>SOULS BANKED</b><span>8,429</span></div>
+      <div class="chip chip-c" data-depth="42"><b>DRAFT</b><span>3 of 3 offered</span></div>
+    </div>
+  </div>
+
+  <div class="statbar">
+    <div class="stat"><b class="count" data-to="40">40</b><span>waves to clear</span></div>
+    <div class="stat"><b class="count" data-to="47">47</b><span>cards in the pool</span></div>
+    <div class="stat"><b class="count" data-to="6">6</b><span>weapon evolutions</span></div>
+    <div class="stat"><b class="count" data-to="10">10</b><span>hidden synergies</span></div>
+    <div class="stat"><b class="count" data-to="140">140</b><span>skill tree nodes</span></div>
+    <div class="stat"><b>∞</b><span>endless mode</span></div>
+  </div>
+</section>
+
+<div class="marquee" aria-hidden="true"><div class="marquee-track"><span>Auto-fire</span><i>✳</i><span>Random card draft</span><i>✳</i><span>Weapon evolutions</span><i>✳</i><span>Gate routes &amp; contracts</span><i class="snow-i">❄</i><span>Permanent Souls</span><i>✳</i><span>Rebirth prestige</span><i class="snow-i">❄</i><span>Winterfest event</span><i>✳</i><span>Daily runs</span><i class="snow-i">❄</i><span>Auto-fire</span><i>✳</i><span>Random card draft</span><i>✳</i><span>Weapon evolutions</span><i>✳</i><span>Gate routes &amp; contracts</span><i class="snow-i">❄</i><span>Permanent Souls</span><i>✳</i><span>Rebirth prestige</span><i class="snow-i">❄</i><span>Winterfest event</span><i>✳</i><span>Daily runs</span><i>✳</i></div></div>
+
+<!-- ============ DRAFT LAB ============ -->
+<section class="section lab" id="draft">
+  <div class="sec-head">
+    <p class="eyebrow"><span>01</span> The draft lab</p>
+    <h2>Feel the RNG<br>without the zombies.</h2>
+    <p class="sec-lead">This is the game's actual draft system running on its real card pool and rarity weights. Take cards, spend your rerolls, and see if you can line up an evolution.</p>
+  </div>
+
+  <div class="lab-shell">
+    <div class="lab-main">
+      <div class="lab-toolbar">
+        <div class="lab-tools">
+          <button class="tool" id="btnReroll" type="button"><kbd>R</kbd> Reroll <em id="rerollLeft">2</em></button>
+          <button class="tool" id="btnBanish" type="button"><kbd>B</kbd> Banish <em id="banishLeft">1</em></button>
+          <button class="tool tool-ghost" id="btnReset" type="button">New run</button>
+        </div>
+        <div class="lab-switches">
+          <label class="switch"><input type="checkbox" id="tglEvent"><span class="track"></span>Winterfest pool</label>
+          <label class="luck">Luck <input type="range" id="luck" min="0" max="30" value="0"><output id="luckOut">0</output></label>
+        </div>
+      </div>
+
+      <div class="draft" id="draftSlots" role="group" aria-label="Three offered upgrade cards"></div>
+      <p class="lab-note">Rarity weights match the game: <b>Common 60 · Uncommon 25 · Rare 10 · Epic 4 · Legendary 1</b>. Each rarity multiplies the card's effect, so a Legendary Hollow Points pays +18 damage instead of +3. Banished cards leave the pool for the rest of the run.</p>
+    </div>
+
+    <aside class="lab-side">
+      <h3>Your build <span id="buildCount">0 cards</span></h3>
+      <div class="build" id="build"><p class="empty">Take a card to start a run.</p></div>
+      <h3 class="mt">Unlocks</h3>
+      <div class="unlocks" id="unlocks"><p class="empty">Synergies and evolutions appear here as you commit.</p></div>
+      <div class="lab-meter"><span>Run strength</span><i><b id="powerFill"></b></i><output id="powerOut">0</output></div>
+    </aside>
+  </div>
+  <div class="toast-rail" id="toasts" aria-live="polite"></div>
+</section>
+
+<!-- ============ THE GAME ============ -->
+<section class="section" id="game">
+  <div class="sec-head">
+    <p class="eyebrow"><span>02</span> What you're signing up for</p>
+    <h2>Simple to learn.<br>Hard to stop.</h2>
+  </div>
+  <div class="pillars">
+    <article class="pillar reveal">
+      <div class="pillar-art"><img src="media/combat.webp" alt="Top-down gameplay with the survivor firing automatically in a dark arena" width="1200" height="750" loading="lazy"></div>
+      <div class="pillar-body">
+        <h3><i>01</i>Your hands are the skill</h3>
+        <p>No aiming, no firing button. The gun handles that. You handle positioning — kiting packs, baiting chargers, and never getting cornered by an Exploder.</p>
+        <div class="pillar-meta">WASD · left stick · drag to move</div>
+      </div>
+    </article>
+    <article class="pillar reveal">
+      <div class="pillar-art"><img src="media/upgrades.webp" alt="Level-up screen offering three random upgrade cards with reroll and banish options" width="1200" height="750" loading="lazy"></div>
+      <div class="pillar-body">
+        <h3><i>02</i>Builds come from chaos</h3>
+        <p>Forty-seven cards, five rarities, and a draft you shape with rerolls, banishes and the occasional greedy skip. Two good cards become a synergy; four become an evolution.</p>
+        <div class="pillar-meta">Railgun · Sawblade · Inferno Engine · Storm Engine</div>
+      </div>
+    </article>
+    <article class="pillar reveal">
+      <div class="pillar-art"><img src="media/skilltree.webp" alt="Skill tree screen with offense, defense and utility branches and a Souls balance" width="1200" height="750" loading="lazy"></div>
+      <div class="pillar-body">
+        <h3><i>03</i>Even losing helps</h3>
+        <p>Every run banks Souls into a 140-node tree across five branches with twelve keystones. Hit wave 15 and Rebirth unlocks — trade the whole tree for permanent prestige upgrades and start meaner.</p>
+        <div class="pillar-meta">Souls · skill tree · rebirth points</div>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- ============ PATCH 2.1.0 ============ -->
+<section class="section patch" id="patch">
+  <div class="sec-head">
+    <p class="eyebrow gold"><span>03</span> New in this build</p>
+    <h2>Patch <span class="ver-num">2.1.0</span><br>Deep Constellation.</h2>
+    <p class="sec-lead">The skill tree grows a second dimension: two new branches, sixty-eight new nodes, and a bulk buy that ends the click-fest. No card, wave or boss was touched.</p>
+  </div>
+
+  <div class="patch-shell">
+    <div class="patch-side">
+      <div class="now"><span>Current</span><b>2.1.0</b></div>
+      <ol class="rail">
+        <li class="on"><b>2.1.0</b><span>Deep Constellation — Chaos &amp; Descent branches, bulk buy, 140 nodes</span></li>
+        <li><b>2.0.0</b><span>Living Game — save export/import, Challenge Codes, Daily Archive</span></li>
+        <li><b>1.9.2</b><span>Last Stand &amp; Lobby Fixes — the stuck-run repair</span></li>
+        <li><b>1.9.1</b><span>Descent Fixes — timing, Daily and Boon repairs</span></li>
+      </ol>
+      <div class="patch-note"><i>✓</i><span>Your save carries over untouched. The old 72 nodes keep their ranks, parents and costs.</span></div>
+    </div>
+
+    <div class="patch-body">
+      <div class="patch-group">
+        <h4><i class="dot ice"></i>Chaos — bend the draft</h4>
+        <div class="fixes">
+          <article class="fix"><h5>Thirty-four new nodes</h5><p>A rank-dense ladder beside the original three branches: Luck, rarity odds, chest and Golden Zombie chance, extra rerolls and banishes. No combat stats here — Chaos is purely about the cards you get to pick.</p></article>
+          <article class="fix"><h5>Wagers with real teeth</h5><p>Trade survivability for payout: HP, armor, regen or i-frames spent for extra Souls and XP. The house edge is yours to set — and to pay.</p></article>
+          <article class="fix"><h5>WILD CARD &amp; CROOKED CROWN</h5><p>Two keystones: every fourth card offered rolls one rarity tier higher, and chests pay +25 bonus Souls. Luck, rerolls and banishes compound from there.</p></article>
+        </div>
+      </div>
+
+      <div class="patch-group">
+        <h4><i class="dot gold"></i>Descent — the run pays you back</h4>
+        <div class="fixes">
+          <article class="fix"><h5>Thirty-four more nodes</h5><p>Master the run structure: every Act cleared, Gate passed, Contract held and Threat raised pays extra Souls. Boons grow, and Gate routes can be rerolled.</p></article>
+          <article class="fix"><h5>DEEP DELVER &amp; GATE MASTER</h5><p>Two keystones: every Gate passed pays +100 Souls, and Gate Boons roll one rarity tier higher. A REROLL ROUTES button appears on the Gate overlay when the tree grants one.</p></article>
+          <article class="fix"><h5>Currency, not combat power</h5><p>Neither new branch grants a single point of damage, fire rate, HP or armor. A maxed Descent is a bigger purse at the results screen — not a faster kill.</p></article>
+        </div>
+      </div>
+
+      <div class="patch-group">
+        <h4><i class="dot candy"></i>Bulk buy &amp; navigation</h4>
+        <div class="fixes">
+          <article class="fix"><h5>1× / 5× / Max</h5><p>A fourteen-rank ladder is one Max click, not fourteen. Bulk buy spends exactly the sum of the individual rank costs, never overspends, and says so when Souls run out mid-way. Press <code>B</code> to cycle the selector.</p></article>
+          <article class="fix"><h5>Five tabs, one key each</h5><p>Chaos and Descent join Offense, Defense and Utility as tabs you reach with keys <code>1</code>–<code>5</code>, each with its own progress bar. <code>N</code> jumps to the next node you can actually afford.</p></article>
+        </div>
+      </div>
+
+      <div class="patch-foot">
+        <span>Also in v2.0 — Living Game: checksummed save export/import, Challenge Codes to share a run, a 90-day Daily Archive and local records. Still in The Descent: four Acts × 10 waves · three-route Gates · 10 Contracts · 10 Threats · Boons · date-seeded Daily · Last Stand</span>
+        <a class="btn btn-ghost btn-sm" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.1.0 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SCREENS ============ -->
+<section class="section" id="screens">
+  <div class="sec-head sec-row">
+    <div><p class="eyebrow"><span>04</span> Field recordings</p><h2>Shot in-game.</h2></div>
+    <p class="sec-lead">Real captures from shipped builds — click any frame to blow it up.</p>
+  </div>
+  <div class="bento">
+    <figure class="cell big reveal" data-full="media/hero.webp"><img src="media/hero.webp" alt="Siege Warden boss fight with ember lanes" loading="lazy"><figcaption><b>Siege Warden</b><span>Wave 20 · ember lanes, step out of the glow</span></figcaption></figure>
+    <figure class="cell reveal" data-full="media/krampus.webp"><img src="media/krampus.webp" alt="Krampus boss fight in Frostfall Village" loading="lazy"><figcaption><b>Krampus</b><span>Winterfest boss · summons runners</span></figcaption></figure>
+    <figure class="cell reveal" data-full="media/frostfall.webp"><img src="media/frostfall.webp" alt="Frostfall Village biome with pines, gifts and icefall vents" loading="lazy"><figcaption><b>Frostfall Village</b><span>Event biome · icefall vents</span></figcaption></figure>
+    <figure class="cell reveal" data-full="media/upgrades.webp"><img src="media/upgrades.webp" alt="Three-card upgrade draft" loading="lazy"><figcaption><b>Level-up draft</b><span>Three cards, one choice</span></figcaption></figure>
+    <figure class="cell wide reveal" data-full="media/menu.webp"><img src="media/menu.webp" alt="Main menu with play, build codex, skill tree and spend souls options" loading="lazy"><figcaption><b>The lobby</b><span>Run prep, records, codex and options</span></figcaption></figure>
+    <figure class="cell reveal" data-full="media/ashyard.webp"><img src="media/ashyard.webp" alt="Ash Yard enemy gallery" loading="lazy"><figcaption><b>Bestiary</b><span>Discoveries persist forever</span></figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ TIMELINE ============ -->
+<section class="section" id="run">
+  <div class="sec-head">
+    <p class="eyebrow"><span>05</span> Anatomy of a run</p>
+    <h2>Forty waves,<br>four acts.</h2>
+    <p class="sec-lead">Kill quotas climb, spawn timers shrink, and something new walks in almost every wave. Hover the track to read what happens when.</p>
+  </div>
+  <div class="timeline" id="timeline" tabindex="0" aria-label="Wave timeline from 1 to 40"></div>
+  <div class="legend"><span><i class="k k-enemy"></i>New enemy</span><span><i class="k k-elite"></i>Elites / modifiers</span><span><i class="k k-boss"></i>Boss + Gate</span><span><i class="k k-win"></i>Act IV clear</span></div>
+  <div class="facts">
+    <div class="fact"><b>10 + 5×(n−1)</b><span>kills needed to clear wave <i>n</i> — wave 20 asks for 105</span></div>
+    <div class="fact"><b>1.6s → 0.24s</b><span>spawn interval, shrinking 5.5% every wave</span></div>
+    <div class="fact"><b>+12% → +19%</b><span>compounding zombie HP per wave, faster after 20</span></div>
+    <div class="fact"><b>3 → 200</b><span>zombies alive at once, plus a 400-bullet budget</span></div>
+  </div>
+</section>
+
+<!-- ============ BESTIARY ============ -->
+<section class="section" id="bestiary">
+  <div class="sec-head sec-row">
+    <div><p class="eyebrow"><span>06</span> Know the threats</p><h2>Bestiary.</h2></div>
+    <div class="filters" role="tablist" aria-label="Filter enemies">
+      <button class="filter is-on" data-filter="all" role="tab" aria-selected="true">All</button>
+      <button class="filter" data-filter="melee" role="tab" aria-selected="false">Melee</button>
+      <button class="filter" data-filter="ranged" role="tab" aria-selected="false">Ranged</button>
+      <button class="filter" data-filter="special" role="tab" aria-selected="false">Special</button>
+    </div>
+  </div>
+  <div class="mob-grid" id="mobGrid"></div>
+
+  <h3 class="sub-h">Elite modifiers</h3>
+  <div class="mods">
+    <div class="mod"><b>Volatile</b><span>From wave 11 — explodes on death for 26 in a 105 radius. Don't kill it in your face.</span></div>
+    <div class="mod"><b>Hive</b><span>From wave 14 — splits into two runners on death. Make room before you swing.</span></div>
+    <div class="mod"><b>Plated</b><span>From wave 16 — front shield arc. Flank it or bring Sunder Rounds.</span></div>
+  </div>
+
+  <h3 class="sub-h">Bosses</h3>
+  <div class="boss-grid">
+    <article class="boss reveal"><div class="boss-top"><h4>Alpha Brute</h4><span>Wave 10 · 30 · 50…</span></div><div class="hpbar"><i style="width:65%"></i></div><p><b>1500 HP</b> — slams every 4.2s after a 1s telegraph: 35 damage, 155 radius. Step out of the red ring.</p></article>
+    <article class="boss reveal"><div class="boss-top"><h4>Siege Warden</h4><span>Wave 20 · 40 · 60…</span></div><div class="hpbar"><i style="width:78%"></i></div><p><b>1800 HP</b> — lays up to 2 ember lanes on a 1.5s warning. The glow is the tell, not the damage.</p></article>
+    <article class="boss event reveal"><div class="boss-top"><h4>Krampus</h4><span>Winterfest · wave 10</span></div><div class="hpbar"><i style="width:82%"></i></div><p><b>1900 HP</b> — ground slam plus a pack call: 4 runners every 8s. Clear the gremlins, then the goat.</p></article>
+    <article class="boss event reveal"><div class="boss-top"><h4>Frost Monarch</h4><span>Winterfest · wave 20</span></div><div class="hpbar"><i style="width:100%"></i></div><p><b>2300 HP</b> — ice lanes, a 3-shot fan volley and a close-range nova. Strafe first, then get inside it.</p></article>
+  </div>
+</section>
+
+<!-- ============ BIOMES ============ -->
+<section class="section" id="biomes">
+  <div class="sec-head">
+    <p class="eyebrow"><span>07</span> Arenas</p>
+    <h2>One roll decides<br>where you fight.</h2>
+    <p class="sec-lead">The biome is chosen at the start of a run and never changes. Learn the vents and the arena stops being a second enemy.</p>
+  </div>
+  <div class="biome-grid">
+    <article class="biome reveal"><img src="media/combat.webp" alt="Frostline arena, cold blue floor and border" loading="lazy"><div class="biome-body"><span class="wt">Roll weight 70</span><h4>Frostline</h4><p>The default arena. Cold blue floor, clean sightlines, no hazards — all pressure comes from the horde.</p></div></article>
+    <article class="biome reveal"><img src="media/ashyard.webp" alt="Ash Yard arena with warm ember palette" loading="lazy"><div class="biome-body"><span class="wt">Roll weight 30</span><h4>Ash Yard</h4><p>Warm ember palette and six ember vents: one fires every 6s with a 1s telegraph for 14 damage. Watch the ring, not the crowd.</p></div></article>
+    <article class="biome event reveal"><img src="media/frostfall.webp" alt="Frostfall Village biome with snow, pines and gifts" loading="lazy"><div class="biome-body"><span class="wt">Winterfest only</span><h4>Frostfall Village</h4><p>Snow, pines, gift piles and lanterns — plus icefall vents every 5.8s for 16 damage. 37.5% of event rolls, or guaranteed from the event hub.</p></div></article>
+  </div>
+</section>
+
+<!-- ============ PROGRESSION ============ -->
+<section class="section" id="progression">
+  <div class="sec-head">
+    <p class="eyebrow"><span>08</span> Between runs</p>
+    <h2>Losing is<br>the economy.</h2>
+    <p class="sec-lead">Death pays out. Souls buy permanent power, the tree is the season, and Rebirth is the account that remembers it.</p>
+  </div>
+  <div class="flow">
+    <div class="flow-step reveal"><span>01</span><h4>Bank Souls</h4><p><code>wave×10 + kills×0.25 + bosses×60 + golden×150</code>, then multiplied by your Soul gain. Golden Zombies alone are worth +150.</p></div>
+    <div class="flow-arrow" aria-hidden="true">→</div>
+    <div class="flow-step reveal"><span>02</span><h4>Buy the tree</h4><p>140 nodes across Offense, Defense, Utility, Chaos and Descent, revealed under fog-of-war as you invest. Costs climb ~1.35× per rank — and bulk buy (1× / 5× / Max) spends a whole ladder in one click.</p></div>
+    <div class="flow-arrow" aria-hidden="true">→</div>
+    <div class="flow-step reveal"><span>03</span><h4>Rebirth</h4><p>Unlocked at wave 15. Reset the tree for Rebirth Points and buy permanent upgrades: damage, HP, XP, Souls, deeper starts, even 5× speed.</p></div>
+  </div>
+
+  <h3 class="sub-h">Keystones</h3>
+  <div class="keystones">
+    <div class="key"><b>APEX PREDATOR</b><span>Offense · 1200</span><p>+25% damage, +15% fire rate, +1 projectile, +25% crit damage</p></div>
+    <div class="key"><b>EXTINCTION</b><span>Offense · 2500</span><p>+35% damage, +20% fire rate, +1 projectile, +50% crit damage</p></div>
+    <div class="key"><b>BASTION</b><span>Defense · 1200</span><p>+30% max HP, +8 Armor, +1 revive</p></div>
+    <div class="key"><b>BLOODBOUND</b><span>Defense · 2000</span><p>+50% lifesteal, +8% damage reduction, +10% max HP</p></div>
+    <div class="key"><b>FORTRESS</b><span>Defense · 2500</span><p>+30% max HP, +10 Armor, +50 shield</p></div>
+    <div class="key"><b>TYCOON</b><span>Utility · 1200</span><p>+50% Souls, +25% XP, +2 rerolls, +2 starting levels</p></div>
+    <div class="key"><b>MIDAS TOUCH</b><span>Utility · 2500</span><p>+40% Souls, +25% XP, +2 rerolls</p></div>
+    <div class="key"><b>DYNASTY</b><span>Utility · 2500</span><p>Start 2 levels higher, +1 free card, +10 Luck</p></div>
+    <div class="key"><b>WILD CARD</b><span>Chaos · 1500</span><p>+8 Luck, +30% chest and Golden chance, +1 reroll</p></div>
+    <div class="key"><b>CROOKED CROWN</b><span>Chaos · 1600</span><p>+2 rerolls, +1 banish, +6 Luck, +15% Souls</p></div>
+    <div class="key"><b>DEEP DELVER</b><span>Descent · 1600</span><p>+1.2% Souls per Act cleared, +12% Souls</p></div>
+    <div class="key"><b>GATE MASTER</b><span>Descent · 1500</span><p>+1 route reroll, +4% Boon power, +0.6% Souls per Act</p></div>
+  </div>
+
+  <div class="gates">
+    <div class="gate-card"><h4>The Gate</h4><p>After every boss at waves 10, 20 and 30 the run pauses for a three-route choice. One road is always safe. The other two trade risk for Souls and a Boon — a free Rare card, extra rerolls, a head start.</p></div>
+    <div class="gate-card"><h4>10 Contracts</h4><p>Bloodrush, Iron Horde, Open Season, Thin Rations, Emberfall, Boss's Due, Swarm, Famine, Golden Hunt and Blood Debt. Each rewrites one visible rule of the run and pays a Soul bonus for taking it.</p></div>
+    <div class="gate-card"><h4>Daily &amp; Endless</h4><p>A date-seeded Daily with streaks, a 90-day archive of past Dailies and local records, plus Endless past wave 40 once you've cleared Act IV. Threat level climbs the further you push.</p></div>
+  </div>
+</section>
+
+<!-- ============ WINTERFEST ============ -->
+<section class="section fest" id="winterfest">
+  <div class="fest-in">
+    <div class="fest-copy">
+      <p class="eyebrow gold"><span>09</span> Seasonal event</p>
+      <h2 class="fest-title">Winterfest.</h2>
+      <p class="fest-live"><span class="pulse"></span><b id="festState">Checking the calendar…</b><span id="festDays"></span></p>
+      <p>A date-gated event that runs <b>December 1 → January 6</b> every year. Frostfall Village joins the biome pool, Krampus and the Frost Monarch take the first two boss slots, and six holiday cards enter the draft. Collect three unique event cards for a one-time +120 Souls.</p>
+      <div class="fest-cards" id="festCards"></div>
+      <a class="btn btn-primary" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play Winterfest <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+    </div>
+    <figure class="fest-art"><img src="media/krampus.webp" alt="Krampus boss fight during the Winterfest event" loading="lazy"><figcaption>Krampus · 1900 HP · first defeat pays +80 Souls</figcaption></figure>
+  </div>
+</section>
+
+<!-- ============ CONTROLS ============ -->
+<section class="section" id="controls">
+  <div class="sec-head">
+    <p class="eyebrow"><span>10</span> Controls</p>
+    <h2>Three keys<br>and a thumbstick.</h2>
+  </div>
+  <div class="ctrl-wrap">
+    <table class="ctrl">
+      <thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th><th>Touch</th></tr></thead>
+      <tbody>
+        <tr><td>Move</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</td><td>Left stick</td><td>Drag anywhere</td></tr>
+        <tr><td>Take card</td><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / click</td><td>D-pad / A</td><td>Tap a card</td></tr>
+        <tr><td>Reroll</td><td><kbd>R</kbd></td><td>Right bumper</td><td>Reroll button</td></tr>
+        <tr><td>Banish</td><td><kbd>B</kbd></td><td>Left trigger</td><td>Banish button</td></tr>
+        <tr><td>Skip → heal 20%</td><td><kbd>H</kbd></td><td>Y</td><td>Heal button</td></tr>
+        <tr><td>Skip → 25% XP</td><td><kbd>X</kbd></td><td>X</td><td>XP button</td></tr>
+        <tr><td>Pause</td><td><kbd>Esc</kbd></td><td>Start</td><td>Pause button</td></tr>
+        <tr><td>Game speed</td><td><kbd>T</kbd> 1× / 2× / 3× / 5×</td><td>Select</td><td>Speed button</td></tr>
+      </tbody>
+    </table>
+    <div class="ctrl-notes">
+      <div><b>There is no fire button.</b><p>Targeting and shooting are automatic. Positioning is the whole game.</p></div>
+      <div><b>Accessibility built in.</b><p>Screen shake, flash and damage-number toggles, colour-blind-safe rarity shapes, remappable inputs, low-end mode for weaker devices, and a full touch layout.</p></div>
+      <div><b>5× speed is earned.</b><p>Buy Temporal Rush in the Rebirth shop to unlock the fastest option for farming waves.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section class="section" id="faq">
+  <div class="sec-head">
+    <p class="eyebrow"><span>11</span> Before you drop in</p>
+    <h2>Questions<br>people actually ask.</h2>
+  </div>
+  <div class="faq" id="faq-list">
+    <details><summary>Do I need to download anything?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>No. The game is a Godot web export — it runs in the browser tab. There are desktop builds from the same project if you want one, but the browser version is the real thing, not a demo.</p></div></details>
+    <details><summary>How long is a run?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>A clear is four Acts of ten waves. A focused first attempt usually lands somewhere between waves 8 and 20; a tuned build with keystones can push past 40 and keep going in Endless. Skipping ahead with <b>Deep Start</b> compresses it further.</p></div></details>
+    <details><summary>Is it pay-to-win or account-gated?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Free, no account, no store — and no server, either. All progress lives in a local save on your device, with a backup file so a corrupt write can't eat your Souls. The v2.0 LIVING GAME pane adds checksummed save export/import, shareable Challenge Codes and a Daily Archive.</p></div></details>
+    <details><summary>What's the best first build?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Take damage and fire rate early — <b>Hollow Points</b> and <b>Hair Trigger</b> carry wave 1-10 better than anything clever. Then grab <b>Thick Blood</b> or <b>Scrap Plate</b> before the first boss. Synergies and evolutions come from committing to a direction, not from hoarding options.</p></div></details>
+    <details><summary>Why do I keep dying at the same wave?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Almost always positioning. Backpedal instead of turning, never corner yourself against a wall, and kill <b>Shriekers</b> first — their haste aura and runner calls are what turn a manageable pack into a wall of bodies.</p></div></details>
+    <details><summary>Does the Golden Zombie matter?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Yes. It's a 0.5% spawn roll, flees for 7 seconds, and pays a guaranteed Soul plus +150 Souls in the results. Chasing one is usually worth the risk — getting cornered by the horde while chasing one is not.</p></div></details>
+  </div>
+</section>
+
+<!-- ============ FINAL CTA ============ -->
+<section class="section finale">
+  <div class="final">
+    <div class="final-bg" aria-hidden="true"></div>
+    <div class="final-in">
+      <p class="eyebrow">Wave 1 is loading</p>
+      <h2>The horde isn't<br>going to survive itself.</h2>
+      <p>Free in your browser. No install, no account, no launcher. Open it and see how far the roll takes you.</p>
+      <div class="final-actions">
+        <a class="btn btn-primary btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.1.0 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-fest btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">❄ Roll into Winterfest</a>
+        <a class="mirror" href="https://rng-zombie-survivors.surge.sh/" target="_blank" rel="noopener">mirror build ↗</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <div class="foot-brand"><img src="icon.svg" alt="" width="30" height="30"><span>RNG Zombie Survivors</span><p>Built with Godot 4.7 · soundtrack: <em>Dark Ice Interstellar</em> &amp; <em>Dead Weight</em></p></div>
+    <div class="foot-cols">
+      <div><h5>Site</h5><a href="#draft">Draft lab</a><a href="#game">The game</a><a href="#screens">Screens</a><a href="#bestiary">Bestiary</a></div>
+      <div><h5>Guide</h5><a href="#run">Run structure</a><a href="#patch">Patch 2.1</a><a href="#progression">Souls &amp; rebirth</a><a href="#winterfest">Winterfest</a><a href="#faq">FAQ</a></div>
+      <div><h5>Play</h5><a href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play now ↗</a><a href="https://rng-zombie-survivors.surge.sh/" target="_blank" rel="noopener">Mirror ↗</a><a href="https://godotengine.org/" target="_blank" rel="noopener">Godot ↗</a></div>
+    </div>
+  </div>
+  <div class="foot-end"><span>Unofficial fan-maintained guide · all captures from the shipped build</span><button type="button" id="toTop">Back to top ↑</button></div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer" hidden><img alt="" id="lightboxImg"><button type="button" class="lb-close" id="lbClose" aria-label="Close">✕</button></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://di7cpnqu8oqtf"]
+
+[ext_resource type="Script" uid="uid://qunb08t7p7ht" path="res://scripts/game/xp_gem.gd" id="1_gem"]
+
+[node name="XPGem" type="Node2D" unique_id=1681029306]
+script = ExtResource("1_gem")

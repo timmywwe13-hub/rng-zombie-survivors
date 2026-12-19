@@ -1,0 +1,102 @@
+# Co-op relay (bypass for school / network filters)
+
+Two-player co-op normally talks straight to Supabase Realtime at
+`wss://wrnsgderoroqvommsskp.supabase.co`. Some networks (for example school
+filters like **iboss**) block that host name, so the WebSocket never opens and
+the PARTY CO-OP panel reports `CONNECTION FAILED`.
+
+This tiny relay runs on a host name the filter allows and forwards the raw
+WebSocket frames to Supabase Realtime. The game protocol is unchanged.
+
+```
+browser  ──wss──▶  relay (your host)  ──wss──▶  *.supabase.co /realtime/v1/websocket
+```
+
+- No game data is stored or inspected: it is a byte pipe, per connection.
+- Only `*.supabase.co` Realtime WebSocket URLs are accepted (not an open proxy).
+- Health check: `GET /health` → `{"ok":true}`.
+
+## The URL the game connects to
+
+```
+wss://<relay-host>/ws?upstream=<url-encoded Supabase Realtime wss URL>
+```
+
+The game builds this for you: enter the relay's base address (for example
+`wss://rng-coop-relay.onrender.com`) in the **RELAY URL** field of the
+PARTY CO-OP panel, or append it to the page address once:
+
+```
+https://littleguy22.surge.sh/?relay=wss://rng-coop-relay.onrender.com
+```
+
+Ways to set the relay (first one found wins):
+
+| Where | Example |
+| --- | --- |
+| `?relay=` on the web page | `https://littleguy22.surge.sh/?relay=wss://relay.example.com` |
+| `--relay` command-line flag (desktop) | `godot -- --relay=wss://relay.example.com` |
+| `RNG_RELAY_URL` environment variable | `RNG_RELAY_URL=wss://relay.example.com` |
+| RELAY URL field in the PARTY CO-OP panel (saved in the save file) | `wss://relay.example.com` |
+
+`https://` and `http://` are accepted and turned into `wss://` / `ws://`.
+Only **one** of the two players needs to use the relay if only one is behind
+the filter; both players must be in the same room code. If both are behind
+the filter, both use the same relay.
+
+The lobby shows `CONNECTED VIA RELAY` when the relay path is active.
+
+## Run it locally (testing)
+
+```powershell
+cd relay
+npm install --omit=dev
+npm start                 # listens on http://127.0.0.1:8787
+```
+
+Then in the game use `ws://127.0.0.1:8787` as the RELAY URL (only works on
+the same machine; for two machines use a public deployment below).
+
+## Deploy it so both players can reach it
+
+Any host that runs a small Node process over HTTPS/WSS works.
+
+### Render (free, no server to manage)
+
+1. Create a GitHub repository with this `relay/` folder and push it.
+2. On <https://dashboard.render.com> → **New → Blueprint** → pick the repo.
+   Render reads `relay/render.yaml` and creates the service
+   `rng-coop-relay` (root dir `relay`, `npm install --omit=dev`, `node server.js`,
+   health check `/health`).
+3. Copy the service URL, e.g. `https://rng-coop-relay.onrender.com`.
+   Put `wss://rng-coop-relay.onrender.com` in the RELAY URL field (or `?relay=`).
+   (Free instances sleep when idle; the first connection can take ~30 s to wake.)
+
+### Any Docker host (Railway, Fly, a VPS, a Raspberry Pi behind a tunnel)
+
+```powershell
+docker build -t rng-coop-relay relay
+docker run -p 8787:8787 -e PORT=8787 rng-coop-relay
+```
+
+Put it behind HTTPS (the platform's TLS or a tunnel). For a tunnel from a home
+PC, e.g. `cloudflared tunnel --url http://127.0.0.1:8787` gives a
+`https://...trycloudflare.com` address — use `wss://...trycloudflare.com`.
+
+### Verify a deployment
+
+```powershell
+curl.exe https://<relay-host>/health          # {"ok":true,...}
+node tests\_relay_probe.js wss://<relay-host>  # prints RELAY_OK when forwarding works
+```
+
+(The probe needs the `ws` package from `relay/node_modules`; it opens two
+clients through the relay, joins a room and checks a broadcast each way.)
+
+## If you cannot run a relay
+
+The filter works at the DNS level. A browser that uses **Secure DNS (DoH)** —
+Chrome/Edge: *Settings → Privacy and security → Security → Use secure DNS →
+Cloudflare (1.1.1.1)* — resolves names over HTTPS instead of the school's DNS
+and can reach `wrnsgderoroqvommsskp.supabase.co` directly. Managed school
+devices may lock that setting; the relay is the alternative.

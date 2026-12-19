@@ -1,0 +1,16 @@
+{
+  "name": "rng-coop-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WebSocket relay for RNG Zombie Survivors co-op (forwards frames to Supabase Realtime on a host name filters do not block).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

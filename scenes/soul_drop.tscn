@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://dspm2frkm4b8h"]
+
+[ext_resource type="Script" uid="uid://ccvukveh40j3u" path="res://scripts/game/soul_drop.gd" id="1_soul"]
+
+[node name="SoulDrop" type="Node2D" unique_id=6292568]
+script = ExtResource("1_soul")

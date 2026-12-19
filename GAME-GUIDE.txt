@@ -1,0 +1,1310 @@
+================================================================================
+                        RNG ZOMBIE SURVIVORS
+                      THE COMPLETE GAME GUIDE
+                            Version 2.2.0
+================================================================================
+
+This file explains the whole game in one place: what it is, how a run works,
+every system layered on top of it, and how to build, test and ship it. It is
+written to be read top to bottom, but each section stands alone.
+
+--------------------------------------------------------------------------------
+CONTENTS
+--------------------------------------------------------------------------------
+   1.  What the game is
+   2.  Controls
+   3.  The shape of a run (The Descent)
+   4.  Waves, spawns and difficulty scaling
+   5.  XP, levels and the card draft
+   6.  Cards, rarities and stats
+   7.  Evolutions and synergies
+   8.  On-hit effects and damage sources
+   9.  Enemies, elites and bosses
+   10. Biomes and hazards
+   11. The Gate, Contracts and Boons
+   12. Threat levels
+   13. The Daily Descent
+   14. Last Stand and going down
+   15. Souls: earning and spending
+   16. The skill tree
+   17. Rebirth and the rebirth shop
+   18. Pacts
+   19. Achievements, Profile and Codex
+   20. Winterfest (seasonal event)
+   21. Settings and accessibility
+   22. Saving and progress
+   23. How the project is built
+   24. Performance design
+   25. Art, audio and credits
+   26. Running, testing and exporting
+   27. Version history
+   28. Roadmap
+   29. Design rules the project lives by
+
+
+================================================================================
+1. WHAT THE GAME IS
+================================================================================
+
+RNG Zombie Survivors is a fast, top-down survival game in the "survivors"
+genre, built as a single Godot 4.7 project that plays fully offline. You move;
+the gun aims and fires itself. Every level-up is a choice between random cards,
+and those random cards are the whole game - the RNG in the title is the point,
+not an apology. An optional Online layer (Supabase) adds a global Daily/Descent
+ladder, cloud save backup and two-player Party Co-op rooms; it never gates
+local play.
+
+A run is four Acts of ten waves. Clear wave 40 and you win. Between Acts a Gate
+offers three routes: one safe, two that trade a Contract for Souls and a Boon.
+Souls you bank make the next run stronger, the skill tree is the season, and
+rebirth is the account.
+
+Key facts:
+
+    Release         v2.2.0 "Party Co-op"
+    Engine          Godot 4.7, GDScript, GL Compatibility renderer
+    Targets         Web export (build/web/), desktop builds, touch/mobile layout
+    Viewport        1280 x 720 design resolution, canvas-items stretch
+    Arena           9200 x 9200 world units (v2.2, doubled for two-player co-op)
+    Save            JSON schema 2, with a .bak fallback
+    Session         Four Acts x 10 waves, then Death or Endless
+    Network         Optional Supabase layer: global Daily/Descent ladder, cloud
+                    save backup and two-player Party Co-op (publishable key, no
+                    accounts). The game is fully playable offline and never
+                    blocks on the network.
+
+There is no mouse aim and no manual fire. Positioning is the skill: dodge the
+telegraphed attacks and keep the horde inside your gun's range.
+
+Public builds:
+    https://rng-zombie-survivors.surge.sh/
+    https://littleguy22.surge.sh/          (mirror)
+
+The links live in data/credits.gd, so they can change without a code change.
+
+
+================================================================================
+2. CONTROLS
+================================================================================
+
+    Action                  Keyboard / gamepad              Touch
+    ----------------------  ------------------------------  -------------------
+    Move                    WASD, arrow keys, left stick    Drag anywhere; a
+                                                            floating stick
+                                                            appears under your
+                                                            thumb
+    Aim / shoot             Automatic                       Automatic
+    Pick a draft card       1 / 2 / 3, or click             Tap a card
+    Reroll a draft          R or the reroll button          Tap the button
+    Banish a draft card     B or the banish button          Tap the button
+    Skip for healing        H or the heal button            Tap the button
+    Skip for XP             X or the XP button              Tap the button
+    Last Stand              SPACE or tap the prompt         Tap the prompt
+    Pause                   ESC                             Pause button
+    Game speed              T (1x / 2x / 3x / 5x)           Speed button
+    Ping (co-op era only)   Q                               n/a
+
+Notes:
+    - The 5x speed is unlocked permanently by the Temporal Rush rebirth upgrade.
+      T cycles only through the speeds you own.
+    - Pause and menus freeze the run. The draft pauses the game too, so picking
+      a card is never timed and you are never punished for reading.
+    - Touch controls can be forced on in Settings to test the mobile layout on
+      a desktop.
+    - Gamepad UI focus works on the draft panel and the menus.
+
+
+================================================================================
+3. THE SHAPE OF A RUN (THE DESCENT)
+================================================================================
+
+    Act I       waves  1 - 10     boss: Alpha Brute   (or Krampus in Winterfest)
+    Act II      waves 11 - 20     boss: Siege Warden  (or Frost Monarch)
+    Act III     waves 21 - 30     boss: The Bellkeeper
+    Act IV      waves 31 - 40     boss: The Hollow Sun
+    Endless     waves 41+         Gates every 10 waves, no second clear
+
+The run loop, step by step:
+
+    1. Start from the main menu. A biome is rolled once for the whole run
+       (Frostfall Village is event-only; Bone Orchard and The Hive are
+       Gate-only).
+    2. Zombies spawn in a ring around you. Your weapon auto-targets and fires.
+    3. Kills fill a wave quota. When the quota is met the HUD shows WAVE CLEAR,
+       and about a second later the next wave begins.
+    4. Dead zombies drop XP gems. Filling the XP bar pauses the game and offers
+       three cards; pick one and the run continues.
+    5. Every 10th wave is a boss. Bosses telegraph their attacks and drop a
+       chest (or a Winterfest gift during the event).
+    6. After bosses at waves 10, 20 and 30, a Gate asks you to choose a route.
+    7. Touching a zombie or a hostile hazard deals damage and starts a short
+       invincibility window. Armor, shields, regeneration, Second Wind and Last
+       Stand all extend the run.
+    8. Clearing wave 40 opens the victory panel: bank the run, or continue into
+       Endless.
+    9. When HP reaches zero the run ends and the results screen shows the wave,
+       kills, boss and golden counts, the damage breakdown and the Souls earned.
+   10. Spend Souls on the permanent skill tree, buy rebirth upgrades with
+       Rebirth Points, then start again.
+
+Act boundaries happen AFTER the boss dies, not at the start of a wave, so a
+Gate can never open mid-fight. A living boss holds the wave clear until it dies.
+
+
+================================================================================
+4. WAVES, SPAWNS AND DIFFICULTY SCALING
+================================================================================
+
+WAVE PACING
+    Wave quota          10 + 5 x (wave - 1) kills.
+                        Wave 1 = 10, wave 10 = 55, wave 20 = 105, wave 40 = 205
+    Spawn interval      1.6 s, shrinking 5.5% per wave, floored at 0.24 s
+    Extra spawns per    Later waves queue more spawns per tick (1 + wave / 10)
+        tick
+    Live body cap       30 + 6 x wave, hard-capped at 200 (110 in low-end mode)
+    Bullet cap          400 projectiles (160 in low-end mode)
+
+The body cap is a performance budget, not a difficulty dial: spawn pacing,
+HP growth and damage growth are untouched by it.
+
+SCALING FORMULAS
+    Zombie HP           +12% compounding per wave through wave 20,
+                        then +19% compounding per wave after wave 20
+    Zombie speed        +1.5% per wave, capped at +60%
+    Zombie damage       +7% compounding per wave
+    Elite chance        From wave 5: 2.5% + 0.4% per wave past 5, capped 25%
+    Elite stats         3x HP, 2x XP, 3x Souls, 1.18x radius
+    Elite modifiers     42% chance on eligible elites from wave 11,
+                        max 6 modified spawns per wave
+    Boss cadence        Every 10 waves (10, 20, 30, 40, ...)
+    Golden Zombie       0.5% chance per normal spawn; only one alive at a time
+
+BOSS ROTATION
+    Normal runs         Alpha Brute -> Siege Warden -> Bellkeeper -> Hollow Sun
+    Winterfest runs     Krampus -> Frost Monarch -> Bellkeeper -> Hollow Sun
+    Endless             Alpha Brute -> Siege Warden -> Bellkeeper, repeating
+
+All of these numbers come from data/balance.gd. If a number here ever disagrees
+with that file, the file wins - it is the only place the game reads tuning from.
+
+
+================================================================================
+5. XP, LEVELS AND THE CARD DRAFT
+================================================================================
+
+XP
+    - XP is a number, not a pickup count. The bar requirement is
+      floor(6 x 1.19^(level - 1)); leveling compounds quickly, so later levels
+      are real decisions instead of a stream of free cards.
+    - Gems come in three tiers: small (1 XP), medium (3 XP), large (8 XP).
+      When the field is crowded, new drops merge into existing gems.
+    - Base pickup radius is 70. Greedy Pull adds 26 per stack, Magnetism adds
+      10 per skill-tree rank. Gems home toward you at 950 speed.
+    - Level-ups queue. Several levels at once show the drafts back to back.
+    - A head start (Born Ready or Head Start) applies its levels silently: you
+      begin at that level with free Common upgrades already granted.
+
+OFFER RULES
+    - Every level offers 3 cards from the eligible pool. A card is eligible if
+      it is not banished, has not hit max stacks, its prerequisites are owned,
+      and (for event cards) Winterfest is live. Within that pool, cards also
+      carry their own offer weight (see the table in section 6), so a cheap
+      stat card turns up more often than Second Wind.
+    - Rarity is rolled per offered card. Base weights are
+      Common 60 / Uncommon 25 / Rare 10 / Epic 4 / Legendary 1.
+    - Each rarity has a power multiplier: 1.0x, 1.5x, 2.25x, 3.5x, 6.0x.
+      So a Legendary Hollow Points gives +18 damage instead of the Common +3.
+    - Luck shifts those weights upward. Per point of Luck, high-rarity weights
+      are multiplied by about +4% (Uncommon), +7% (Rare), +10% (Epic) and
+      +15% (Legendary).
+    - Chest drafts are boosted: weights are multiplied by 0.35 / 1 / 2 / 3.5 / 6
+      from Common to Legendary, so a chest card is far more likely to be Rare
+      or better. Chests also pay bonus Souls.
+    - Rerolls and banishes start at 2 and 1. You earn +1 reroll at wave 5 and
+      +1 banish at wave 10, once each per run. Banished cards are gone from the
+      pool for the rest of that run.
+    - Skip options: skip for 20% max HP restored, or skip for 25% of a level's
+      XP. Skipping does not consume a card stack.
+    - Auto-Pick (unlocked by the Auto-Pilot rebirth upgrade) drafts your
+      highest-priority card after a 0.35 s delay. The priority list is editable
+      in Settings; it starts damage, fire rate, max HP, extra projectile, armor.
+
+
+================================================================================
+6. CARDS, RARITIES AND STATS
+================================================================================
+
+There are 27 base cards, 4 evolution cards and 6 Winterfest cards. Base cards
+can appear at any rarity. Evolution cards always appear gold, are labelled
+EVOLUTION, and can be taken only once.
+
+BASE CARD POOL (effect is per stack at Common rarity)
+    Card                 Max     Effect per stack                       Weight
+    -------------------  -----   -------------------------------------  ------
+    Hollow Points        999     +3 damage                                100
+    Hair Trigger          20     +9% fire rate                             92
+    Split Barrel           3     +1 projectile                             30
+    AP Rounds              6     +1 pierce                                 52
+    Sunder Rounds          4     +1 sunder (breaks front shields)          30
+    Weak Spot             10     +3.5% crit chance                         70
+    Heavy Impact          12     +18% crit damage                          64
+    Hot Load              10     +10% bullet speed                         44
+    Long Eye              10     +8% range                                 44
+    Thick Blood          999     +20 max HP                                80
+    Scab Tissue           15     +0.4 HP per second regeneration           58
+    Light Feet            10     +6% move speed                            55
+    Greedy Pull           10     +26 pickup radius                         50
+    Quick Study           12     +12% XP gain                              58
+    Lucky Charm           12     +3 Luck                                   48
+    Scrap Plate           12     +2 Armor                                  55
+    Explosive Rounds       5     +0.4 explosion power                      28
+    Ricochet               5     +1 ricochet                               34
+    Bloodthirst           10     +0.3 HP healed per kill                   40
+    Frost Rounds           6     +8% slow on hit                           42
+    Incendiary            10     +3 burn damage/sec (plus a fraction
+                                 of hit damage)                            42
+    Chain Lightning        5     +0.2 chain rate (about one arc
+                                 every 5 weapon hits)                      34
+    Second Wind            2     +1 revive                                 16
+    Orbit Blades           6     +1 orbiting blade                         30
+    Shockwave              6     +0.4 shockwave power                      30
+    Cluster Payload        2     +1 bomblet when explosions split          22
+    Cryo Nova              3     Hits chill nearby zombies                 26
+
+CAPS AND FLOORS THAT MATTER
+    Fire rate               20 shots per second
+    Projectiles             12
+    Pierce                  10
+    Damage reduction        80%
+    Slow                    85%
+    Chain rate              90% (an arc at most every two hits)
+    Move speed              floored at 40
+    Invincibility window    improves with skills, floored at 0.1 s
+
+DAMAGE RESOLUTION
+    - Shot damage = (base + flat) x percent damage, then rolled for crit
+      (base 5% chance, 2x multiplier).
+    - Armor subtracts flat damage from incoming hits BEFORE percentage damage
+      reduction. No hit is ever made free (minimum 1 damage).
+    - Shields absorb damage first and do not regenerate on their own. Shield
+      cards and skills add to the starting shield pool.
+    - Lifesteal heals on kill. Second Wind consumes a revive instead of ending
+      the run.
+
+
+================================================================================
+7. EVOLUTIONS AND SYNERGIES
+================================================================================
+
+WEAPON EVOLUTIONS (gold cards; each can be taken once)
+    Evolution           Requires                      Payoff
+    ------------------  ----------------------------  ------------------------
+    Inferno Engine      Incendiary 3 + Explosive       Explosions become
+                        Rounds 2                      infernos: +25% blast
+                                                      radius, +55% burn tick
+                                                      damage, +0.8 explosion
+                                                      power, +10 burn
+    Sawblade            Orbit Blades 4 + Ricochet 1   Blades become a sawblade;
+                                                      +1 orbit blade
+    Railgun             AP Rounds 3 + Hot Load 3      Shots pierce 8 targets,
+                                                      +18% damage and bullet
+                                                      speed, +14 damage,
+                                                      +2 pierce, +35% bullet
+                                                      speed
+    Storm Engine        Chain Lightning 2 +           Shockwave pulses chain
+                        Shockwave 2                   twice: +15% chain rate,
+                                                      +1 shockwave power,
+                                                      +0.15 chain
+
+SYNERGIES (automatic: own both and the bonus applies for the rest of the run)
+    Synergy             Recipe                        Bonus
+    ------------------  ----------------------------  ------------------------
+    Inferno Rounds      Incendiary + Explosive        Explosions ignite;
+                        Rounds                        +40% explosion damage
+    Railbounce          AP Rounds + Ricochet          +1 pierce, +1 ricochet
+    Executioner         Weak Spot + Heavy Impact      Crits deal +50% more
+    Storm Surge         Chain Lightning + Shockwave   Shockwave can chain
+    Glacier Pulse       Frost Rounds + Shockwave      Shockwaves chill; +12%
+                                                      slow
+    Swarm Lord          Orbit Blades + Split Barrel   +1 projectile, +1 blade
+    Bone Armor          Bloodthirst + Scrap Plate     +3 Armor, +0.4 HP/kill
+    Solar Flare         Incendiary + Second Wind      +10% damage, +6 burn
+
+Discovered recipes are saved permanently to the Build Codex.
+
+THE BUILD CODEX
+    Opened from the main menu or the results screen. Six tabs:
+        SYNERGIES
+        EVOLUTIONS
+        BESTIARY
+        WINTERFEST
+        DESCENT   (Contracts, the Threat ladder, titles, both new biomes)
+    Locked entries show their missing prerequisites or a silhouette instead of
+    the effect. Discovery state is permanent and merges into old saves.
+
+
+================================================================================
+8. ON-HIT EFFECTS AND DAMAGE SOURCES
+================================================================================
+
+Every damage source the run can produce, for reference when reading the
+end-of-run breakdown:
+
+    Bullet hits         The base weapon
+    Pierce / ricochet   Bounces to further targets
+    Explosions          From Explosive Rounds (and Cluster Payload bomblets)
+    Burn                Damage over time from Incendiary
+    Chain lightning     Arcs to nearby targets
+    Orbit blades        Circling damage (these CAN crit since v1.7)
+    Shockwave           Outward pulses on a timer
+    Cryo                Chill on nearby zombies
+
+These effects stack with each other, and they are the ingredients for both the
+evolutions and the synergies above. A build that only stacks damage will lose
+to a build that combines three of them.
+
+
+================================================================================
+9. ENEMIES, ELITES AND BOSSES
+================================================================================
+
+BESTIARY (base values at the enemy's debut wave, before wave scaling)
+    Enemy          From  HP   Speed  Contact  Behavior and counter
+    -------------  ----  ---  -----  -------  -------------------------------
+    Walker          1     20    60       8    Baseline chaser. Keep moving.
+    Runner          3     12   140       5    Packs of 3-5. Fragile, fast;
+                                              sidestep the pack.
+    Tank            6    120    40      15    Slow, durable. Walk around it
+                                              or burn it down.
+    Bulwark         6     95    44      14    Front shield arc. Flank it or
+                                              use Sunder Rounds.
+    Spitter         8     25    50       6    Fires a 10-damage shot every
+                                              2.1 s at range 600, prefers
+                                              about 310 distance. Close in.
+    Burrower        9     38   118      10    Burrows 1.15 s, erupts for 16
+                                              in a 72 radius. Watch the dust
+                                              ring.
+    Exploder       12     30    90       6    Detonates on contact for 30 in
+                                              a 115 radius. Kill at range.
+    Shrieker       13     34    72       0    Support: +35% haste aura in a
+                                              280 radius, calls 3 runners
+                                              every 6 s. Kill it first.
+    Golden Zombie  any   220   155       0    Flees, escapes after 7 s.
+                                              Guaranteed Soul, +150 in
+                                              results. Kill it fast.
+
+ELITE MODIFIERS (from wave 11, 42% chance, max 6 per wave)
+    Volatile     Explodes on death: 26 damage in a 105 radius.
+                 Do not kill it in your face.
+    Hive         Splits into 2 runners on death. Make room.
+    Plated       Front shield plate, 2.4 radian arc. Flank or sunder.
+
+Each modifier is telegraphed by a coloured ring and a tag.
+
+BOSSES
+    Boss           Base HP  Contact  Attack pattern
+    -------------  -------  -------  -----------------------------------------
+    Alpha Brute      1500     20    Slam every 4.2 s: 1 s telegraph,
+                                    35 damage, 155 radius, cannot start
+                                    within 70 units. Step out of the red ring.
+    Siege Warden     1800     22    Ember lanes every 7 s: 1.5 s telegraph,
+                                    3 s duration, 16 damage, 120 width,
+                                    up to 2 lanes. Step out of the glow.
+    The Bellkeeper   (Act III)      Rings the bell; its own attack set and
+                                    procedural art.
+    The Hollow Sun   (Act IV)       The final boss of the Descent.
+    Krampus          1900     24    Ground slam plus a pack call: summons 4
+                                    runners every 8 s. (Winterfest)
+    Frost Monarch    2300     26    Ice lanes (6.5 s cd, 1.4 s telegraph,
+                                    2.6 s, 18 damage), a 3-shot fan volley
+                                    every 5.2 s, and a close frost nova.
+                                    (Winterfest)
+
+Bosses spawn at the start of their wave and always drop a chest (or a Winterfest
+gift during the event). Their first defeat during Winterfest also pays a
+one-time +80 Souls.
+
+
+================================================================================
+10. BIOMES AND HAZARDS
+================================================================================
+
+The biome is chosen once at the start of a run and does not change - except
+through a Gate. Hazards are data-driven timed vents, not hand-placed nodes.
+
+    Biome              Weight  Hazard
+    -----------------  ------  --------------------------------------------
+    Frostline            70   None. The default cold-blue arena.
+    Ash Yard             30   Ember vents: 6 vents, one every 6 s, 1 s
+                              telegraph, 0.6 s active, 14 damage, 62 radius
+    Frostfall Village    60   Event only. Icefall vents: every 5.8 s, 1.05 s
+                              telegraph, 0.55 s active, 16 damage, 66 radius
+    Bone Orchard         40   Gate only. Bone rings: 4 hazards, every 7 s,
+                              1.25 s telegraph, 0.8 s expand, inner 70,
+                              outer 320, 16 damage. Bones decor.
+    The Hive             40   Gate only. Spore pods: 5 hazards, vents every
+                              5.5 s, 0.9 s telegraph, 0.9 s active, 10
+                              damage, 90 radius, up to 4 pod runners.
+
+Every hazard is telegraphed with a glowing ring or lane before it fires. There
+is no knockback, so you can always walk out of it.
+
+Timing note: hazard intervals and damage are both modified by the Emberfall
+Contract and by high Threat levels, but never by the speed multiplier.
+
+
+================================================================================
+11. THE GATE, CONTRACTS AND BOONS
+================================================================================
+
+After the bosses at waves 10, 20 and 30, the game pauses and offers three
+routes. It pauses for a reason: the choice is the run.
+
+    - One route is ALWAYS safe: no Contract, no extra risk.
+    - Two routes carry a Contract and pay a Boon.
+    - ESC does nothing. You cannot close the Gate without choosing.
+    - The first two Gates always lead with a Gate-only biome, so even a player
+      who always takes the safe road meets the new content.
+    - The Daily uses its own fixed route instead of a rolled one.
+
+(Note: the harness runs with an auto-gate flag that picks the first route so
+tests do not stop at the Gate. Real runs never skip the choice.)
+
+THE TEN CONTRACTS
+    Contract       Risk  Soul bonus  Rule
+    -------------  ----  ----------  ---------------------------------------
+    Bloodrush       1      +15%      Enemy speed +18%, contact damage +10%
+    Iron Horde      1      +20%      Enemy HP +30%, slightly fewer bodies
+    Open Season     2      +20%      Elite chance +8%, elite HP +25%,
+                                     elites drop +1 Soul
+    Thin Rations    2      +25%      All healing and regen -40%
+                                     (+1 Gate reroll)
+    Emberfall       2      +20%      Hazards fire 25% more often and deal
+                                     +30% damage
+    Boss's Due      2      +40%      Boss HP +35%, boss cooldowns -20%
+    Swarm           2      +15%      Spawn count +20%, enemy cap -10,
+                                     XP +15%
+    Famine          3      +30%      XP -25%, chest chance -50%.
+                                     Next Gate pays a guaranteed Rare card
+    Golden Hunt     2      +10%      Golden chance x4, escape time -40%,
+                                     +100 golden Souls
+    Blood Debt      3      +25%      Max HP -25%, damage +15%
+                                     (+1 Gate revive)
+
+Every Contract is shown in full before you take it. None of them are hidden.
+
+BOONS
+    Boons are paid by the route you choose. There are four tiers:
+        Tier 0   +25 Souls, or Heal 20%
+        Tier 1   +50 Souls, Heal 35%, or +10 Max HP
+        Tier 2   +1 Reroll, +1 Banish, or a Free Common Card
+        Tier 3   +1 Second Wind, a Full Shield, or a Free Rare Card
+
+    Card Boons are real drafts at their own rarity: they queue an actual card
+    screen titled with the Boon that paid for it, rather than silently
+    dropping a card into your build.
+
+    Famine's Rare card is only spent when you actually take the Gate that
+    carries it. Walking the safe road hands the promise to the next Gate.
+
+
+================================================================================
+12. THREAT LEVELS
+================================================================================
+
+Threat 0-10 is the difficulty selector in PREP. Higher Threat pays more Souls.
+
+    Tier  Name          Effect
+    ----  ------------  ----------------------------------------------------
+      0   Descent       The run as it was. (+0%)
+      1   Chill         Enemy HP +10%                                    12%
+      2   Pressure      Enemy damage +10%                                24%
+      3   Pack          Elite chance +5%                                 36%
+      4   Rush          Enemy speed +6%                                  48%
+      5   Bell March    Boss HP +20%          (unlocks a title)         60%
+      6   Ember Wind    Hazards fire 15% more often                      72%
+      7   Hunger        Healing -20%                                     84%
+      8   Black Snow    Enemy HP +15%, damage +10%                       96%
+      9   Siege         Spawn interval -10%                             108%
+     10   Nightfall     Boss cooldowns -20%, speed +10%  (title)         120%
+
+Unlocking: T1 opens after reaching Act II; each later tier opens after clearing
+Act IV at the tier below it. Bosses scale with the player, as they should.
+
+
+================================================================================
+13. THE DAILY DESCENT
+================================================================================
+
+One deterministic route per calendar date. Route, banking and the local record
+are local; since the Online layer, today's finished attempts also submit to the
+global TODAY'S DAILY ladder on the PLAY page's ONLINE LADDER panel.
+
+    - The date is the seed (FNV-1a hash of "RNG-DAILY-YYYY-MM-DD"), so
+      everyone in the world playing on the same date gets the same route.
+    - Today's route is fixed and plays at Threat 2.
+    - The first COMPLETED attempt banks Souls. Later attempts are practice.
+    - A past date can be revisited read-only via ?daily=YYYYMMDD.
+    - A future date is ignored and falls back to today, because nobody can
+      have played tomorrow yet.
+    - The first two Gates of a Daily route always lead with the Gate-only
+      biomes, so the new content is part of the Daily.
+    - All dates are UTC. The Daily, its attempts, the day streak and the
+      "past date" check all read the same clock function, so they never
+      disagree across a timezone or at midnight.
+
+No account or password is needed. A random device key kept in the save is the
+only credential for submitting that device's runs and reaching its cloud save.
+Only today's UTC Daily is accepted by the ladder; past dates are practice and
+never submit. The share code is informational.
+
+
+================================================================================
+14. LAST STAND AND GOING DOWN
+================================================================================
+
+Being killed is not always the end.
+
+    LAST STAND (solo)
+    A lethal hit puts you down for 8 seconds with a large SPACE / TAP prompt.
+    Standing up costs the one charge, restores 30% HP and grants 2 seconds of
+    invulnerability. A second down fails after a 2.5-second clock.
+
+    GOING DOWN
+    When Second Wind runs out, a survivor goes DOWN: on the floor at 0 HP on a
+    bleed-out clock, still in the run. A survivor standing close for 2.5 s
+    revives them at 40% HP. Only bleeding out ends the run, so one bad moment
+    does not wipe a good run instantly.
+
+The design intent is simple: a mistake should cost you the run only when you
+cannot recover from it. Standing back up has to be earned by being close.
+
+
+================================================================================
+15. SOULS: EARNING AND SPENDING
+================================================================================
+
+Souls are the permanent currency. You collect Soul drops during a run, and you
+are paid for progress at the end of one.
+
+EARNING
+    Soul pickup chance      5% per normal kill, +0.15% per Luck, cap 65%
+    Soul pickup value       max(1, round(1 + 0.03 x wave))
+    Chest chance            0.8% per normal non-elite kill, +0.04% per Luck,
+                            at most 6 alive
+    Golden Zombie           Guaranteed Soul drop, +150 Souls in results
+    Bosses                  +60 Souls in results, plus a chest or gift
+
+END-OF-RUN PAYOUT
+    subtotal = wave x 10 + kills x 0.25 + bosses x 60 + golden x 150
+    total    = floor(subtotal x soul_gain_multiplier
+                     + souls_collected_during_run)
+
+    soul_gain_multiplier comes from cards, skills and rebirth upgrades. Souls
+    picked up during the run are added AFTER the multiplier, so they are never
+    multiplied twice. The results screen breaks down wave, kill, boss, golden
+    and drop Souls separately, so you can see where the run paid out.
+
+
+================================================================================
+16. THE SKILL TREE
+================================================================================
+
+The skill tree is the Soul sink: 5 branches - Offense, Defense, Utility, Chaos
+and Descent - for 140 nodes and 1,000+ ranks, with 12 keystones. It is bought
+with Souls, persists between runs, and resets on rebirth. The v1.5.1 tree (72
+nodes across three branches) is frozen: those ranks, parents and costs are a
+promise, and v2.1 only extends it.
+
+HOW IT WORKS
+    - Nodes have ranks, a base cost, and a cost that grows about 1.35x per
+      rank already owned.
+    - A node can only be bought if its prerequisites are met.
+    - The board uses FOG OF WAR: only roots and children of owned nodes are
+      visible. Buying a node reveals its children with a NEW marker and a
+      pulse.
+    - Branch progress and a discovery counter are shown on the screen. A
+      detail card shows the effect per rank and the next rank's cost.
+    - BULK BUY: a 1x / 5x / Max selector (click a segment, or press B) buys
+      several ranks at once. It spends exactly the sum of the individual rank
+      costs and never overspends; if Souls run out mid-stack it buys what fits
+      and says so. Max on an unaffordable node buys what it can. 1x is the
+      default on a fresh save.
+    - NAVIGATION: five branch tabs (mouse, or keys 1-5), per-branch rank bars,
+      and N jumps to the next affordable node.
+    - Eternal Memory (rebirth) cuts skill costs by 5% per rank, floored at 20%.
+    - Three build presets store purchase order, Auto-Pick priority and pact.
+      Loading a preset sets a PLAN - it never buys a node or spends Souls.
+
+OFFENSE (24) Sharpened Rounds, Rapid Fire, Steady Aim, Bonebreaker, Twin Barrels,
+    Penetrator, Overpressure, Long Barrel, Demolitionist, Eagle Eye,
+    Glass Cannon, Overclock, Marksman, APEX PREDATOR (keystone),
+    Chemical Rounds, Cluster Warhead, Toxic Bloom, Plaguebringer,
+    Cold Bore, Rail Momentum, Singularity, Warlord, Soul Piercer,
+    EXTINCTION (keystone)
+
+DEFENSE (24) Vitality, Regeneration, Plating, Resilience, Barrier, Leech,
+    Second Wind, Thick Skin, Bulwark, Bloodlust, Undying, Fortify, Aegis,
+    BASTION (keystone), Vampiric Aura, Crimson Feast, Pain Conduit,
+    Sanguine Shield, BLOODBOUND (keystone), Undying II, Eternal, Titan,
+    Juggernaut, FORTRESS (keystone)
+
+UTILITY (24) Greed, Scholarship, Magnetism, Extra Reroll, Banishment,
+    Fortunate, Fleet Footed, Hoarder, Head Start, Free Choice, Vacuum,
+    Fortune's Favor, Soul Harvest, TYCOON (keystone), Golden Touch, Midas,
+    Soul Furnace, Legacy, Jackpot, Windrunner, Loaded Dice,
+    MIDAS TOUCH (keystone), Fast Forward, DYNASTY (keystone)
+
+CHAOS (34) v2.1. Make randomness a weapon: rerolls, Luck, chest and Golden
+    odds, and wagers that trade HP, armor, regen or i-frames for Souls and XP.
+    Snake Eyes, Four-Leaf Charm, Chest Watcher, Gilded Scent, Lucky Streak,
+    Treasure Tide, Golden Hour, Fortune's Coil, Whispering Die, Serpent's Eye,
+    Double or Nothing, WILD CARD (keystone), Quick Thinker, Tuition, Second
+    Thoughts, Banishing Act, Cold Read, Loaded Deck, Card Counter, Bonus Offer,
+    Wild Guess, House Edge, CROOKED CROWN (keystone), Wagered Blood, Thin
+    Vessel, Bleeding Bluff, Short Odds, All In, Dice with Death, Fool's Ledger,
+    High Rollers, Widow's Wager, Last Chip, Owed in Full.
+
+DESCENT (34) v2.1. Master the run structure: every Act, Gate, Contract and
+    Threat pays you back; Boons grow; Gate routes can be rerolled. Descent
+    Initiate, Salvage Rites, Deep Pockets, Act Breaker, Bone Count, Grave
+    Tithe, Vault Marrow, Descent Dividend, Interest Accrued, Final Tally, The
+    Long Road Down, DEEP DELVER (keystone), Gate Scout, Route Reader, Boon
+    Haggle, Fine Print, Gate Fee, Threshold Key, Roadwarden, Safe House,
+    Switchback, Gatekeeper's Cut, GATE MASTER (keystone), Threat Reader,
+    Contract Scrivener, Risk Auditor, Bounty Board, Peril Payroll, Iron
+    Contract, Debt Collector, Peril's Ledger, The Last Descent, Sealed Accord,
+    Abyssal Due.
+
+KEYSTONES
+    Keystone        Branch   Cost  Effect
+    --------------  -------  ----  ------------------------------------------
+    APEX PREDATOR   Offense  1200  +25% damage, +15% fire rate, +1 projectile,
+                                   +25% crit damage
+    EXTINCTION      Offense  2500  +35% damage, +20% fire rate, +1 projectile,
+                                   +50% crit damage
+    BASTION         Defense  1200  +30% max HP, +8 Armor, +1 revive
+    BLOODBOUND      Defense  2000  +50% lifesteal, +8% damage reduction,
+                                   +10% max HP
+    FORTRESS        Defense  2500  +30% max HP, +10 Armor, +50 shield
+    TYCOON          Utility  1200  +50% Souls, +25% XP, +2 rerolls,
+                                   +2 starting levels
+    MIDAS TOUCH     Utility  2500  +40% Souls, +25% XP, +2 rerolls
+    DYNASTY         Utility  2500  Start 2 levels higher, +1 free card,
+                                   +10 Luck
+    WILD CARD       Chaos    1500  +8 Luck, +30% chest and Golden chance,
+                                   +1 reroll. Every fourth card offered rolls
+                                   one rarity tier higher.
+    CROOKED CROWN   Chaos    1600  +2 rerolls, +1 banish, +6 Luck, +15% Souls.
+                                   Chests you open pay +25 bonus Souls.
+    DEEP DELVER     Descent  1600  +1.2% Souls per Act cleared, +12% Souls.
+                                   Every Gate you pass pays +100 bonus Souls.
+    GATE MASTER     Descent  1500  +1 Gate route reroll, +4% Boon power,
+                                   +0.6% Souls per Act. Boons at your Gates
+                                   roll one tier higher.
+
+Every branch has a non-stat decision behind its keystones. That was the v1.6
+design rule: a branch should ask the player what they are building toward, not
+just hand them a number. Chaos and Descent carry it furthest - neither grants a
+single raw combat stat; Chaos pays in draft control and wagers, Descent pays in
+run-structure Soul payouts.
+
+
+================================================================================
+17. REBIRTH AND THE REBIRTH SHOP
+================================================================================
+
+Rebirth is the prestige layer.
+
+    UNLOCK       Permanently, once your highest wave reaches 15.
+    WHEN         Only from the results screen or the main menu, after a run
+                 has ended.
+    GAIN         gain = max(1, floor((life_souls / 50)^0.6
+                                     + life_best_wave / 12))
+
+    RESETS       Souls, all skill-tree ranks, life Souls, life best wave
+    KEEPS        Rebirth Points, rebirth upgrades, unlock flags, discoveries,
+                 career totals, settings, career best wave
+
+The one-sentence version: the skill tree is the season, the rebirth shop is the
+account.
+
+REBIRTH SHOP (prices grow per rank)
+    Upgrade               Effect per rank                   Max  Base  Growth
+    --------------------  --------------------------------  ---  ----  ------
+    Primal Fury           +8% damage, every future run       10    1   1.50x
+    Ancestral Vigor       +8% max HP                         10    1   1.50x
+    Old Knowledge         +10% XP gain                       10    1   1.50x
+    Soul Conduit          +10% Souls from every source       10    1   1.50x
+    Born Ready            Start 1 level higher + free card   10    2   1.55x
+    Deep Start            Start 1 wave higher                10    3   1.60x
+    Fate Twister          +1 starting reroll                  5    2   1.70x
+    Eternal Memory        Skill nodes cost 5% less             8    2   1.60x
+    Favored by Chaos      +5 Luck                            10    1   1.55x
+    Precision Ancestry    +3% crit chance, +8% crit damage    8    2   1.60x
+    Temporal Rush         Unlocks the 5x speed option          1    4   2.00x
+    Auto-Pilot            Unlocks Auto-Pick and its list       1    3   2.00x
+
+The rebirth screen shows a full preview - what resets, what is kept, the gain
+you would get and the next-point threshold - BEFORE you confirm. If rebirth is
+locked it shows the wave requirement instead of looking actionable.
+
+
+================================================================================
+18. PACTS
+================================================================================
+
+Unlocked after the first rebirth. One pact is active at a time, and each has a
+real bonus AND a real cost. That pairing is the point: a pact is a promise to
+play a certain way, not free stats.
+
+    Four pacts: BERSERKER, WINDRUNNER, SOULBOUND and BULWARK. Each one pairs a
+    real bonus with a real cost.
+
+The active pact is shown in the next-run briefing before you start, so you know
+what you signed up for. The exact numbers and flavour live in
+data/pact_database.gd; one pact run is counted in the save.
+
+
+================================================================================
+19. ACHIEVEMENTS, PROFILE AND CODEX
+================================================================================
+
+ACHIEVEMENTS
+    30 achievements in four groups: COMBAT, BUILD, SURVIVAL and DISCOVERY.
+    They unlock on kill, wave clear, draft pick, purchase and load. They are
+    check-driven, not per-frame, and they award NO power - only a badge and a
+    toast. Saving a run with old progress backfills what you have
+    already earned.
+
+    Examples: ELITE HUNTER, GIANT FALL, EVOLUTION, FOUR FORMS, PERFECT BUILD,
+    WAVE TEN/TWENTY/THIRTY/FORTY/SIXTY, FIELD GUIDE, CROSSROADS, DEEP ENOUGH,
+    THE DESCENT, BELLBREAKER, SUNLESS, PRESSED, BLACK SNOW, FINE PRINT,
+    CREATURE OF HABIT, OSSUARY, plus the Winterfest set.
+
+PROFILE
+    A local screen with four sections - career, meta, discovery and a badge
+    grid. Locked badges show ??? and their criterion. It scrolls on short
+    screens.
+
+RECORDS
+    Five stat tiles (best wave, time played, day streak, total kills, global
+    multiplier), a per-biome chart of where your best waves were set, a Descent
+    band, and the last five runs with Act/Threat/Daily markers.
+
+
+================================================================================
+20. WINTERFEST (SEASONAL EVENT)
+================================================================================
+
+Winterfest is a date-gated event that runs December 1 through January 6 (local
+time) every year. Nothing about it is time-limited content you can lose: it
+simply appears, and returns.
+
+    IN THE MENU       Seasonal banner and countdown; an event hub.
+    ENTER FROSTFALL   A button that forces a guaranteed Frostfall Village run.
+    IN A RUN          HUD shows the days remaining.
+    BIOME             Frostfall Village: snow, pines, gift piles, lanterns,
+                      Santa hats and telegraphed icefall vents.
+    BOSSES            Krampus and Frost Monarch take the first two boss slots.
+                      Their first defeats each pay +80 Souls.
+    CHESTS            Winter gift chests replace normal boss chests.
+    CARDS             Six event cards join the pool, each capped at 2 stacks.
+    COLLECTION        Three unique event cards across runs pays +120 Souls
+                      once.
+    CODEX             A WINTERFEST tab with card collection and boss badges.
+
+WINTERFEST CARDS
+    Card                  Min rarity  Max  Effect per stack
+    --------------------  ----------  ---  --------------------------------
+    Candy Cane Rounds     Rare         2   +1 pierce, +1.5% crit chance
+    Snowball Arsenal      Rare         2   +0.55 projectile, +3% slow,
+                                           +5% bullet speed
+    Jingle Bell Blades    Rare         2   +0.45 orbit, +3% move speed,
+                                           +3% fire rate
+    Gift of Giving        Rare         2   +8% Souls, +5 Luck, +5% XP
+    Frostbite Tips        Rare         2   +1 cryo, +2.5% slow, +3% range
+    Holiday Spirit        Epic         2   +6% damage, +0.2 regen,
+                                           +12 max HP
+
+OUT OF SEASON
+    Event cards are filtered out, Frostfall does not roll, the hub's button
+    reads RETURNS DEC 1, and the Codex tab reads OFF SEASON. The screens stay
+    visible so you know what is coming.
+
+TESTING THE WINDOW
+    --event and --no-event force the event live or offline regardless of date,
+    so the whole feature can be tested in July.
+
+
+================================================================================
+21. SETTINGS AND ACCESSIBILITY
+================================================================================
+
+Settings are split into four groups. Every switch is also available in the
+in-run pause menu under COMFORT & ACCESS, so a run does not have to be
+abandoned to change one.
+
+AUDIO
+    Music volume      0.55
+    SFX volume        0.85
+    Mute all audio    Off
+    Music & credits   Opens the credits/licensing screen
+
+DISPLAY
+    Low-end mode      Off. Fewer bodies and bullets, shorter draw range,
+                      slower cosmetic redraws, no damage numbers, softer
+                      shake. Balance and wave pacing are UNCHANGED.
+    Fullscreen        Off
+    Damage numbers    On
+    Screen shake      1.0 (0 to 1.5; 0 disables)
+    FPS / counters    Off
+    Auto performance  On. Steps effects down below 50 FPS, back up above 58.
+    Effects density   1.0 (0.25 to 1.0)
+    On-screen stick   Device-dependent
+
+RUN FLOW
+    Auto-restart after death    Off (5 second delay)
+    Auto-pick cards             Off (requires Auto-Pilot)
+
+ACCESS
+    Reduced motion      Off. Master switch: zeroes shake, hides snowfall,
+                        freezes lobby spores. Gameplay untouched.
+    Signal mode         Off. Nothing relies on colour alone: draft cards print
+                        TIER n/5, damage numbers print CRIT, toggles spell out
+                        ON / OFF.
+    Text size           100 / 115 / 130%
+    Banners & flourishes  On. Off turns banners into quiet toasts; banners
+                        can also be dismissed early mid-run.
+    Audio mix           Loud (0.75/1.00), Standard (0.55/0.85), Quiet
+                        (0.32/0.60)
+    High contrast       Off. One multiplier thickens and brightens every
+                        panel, card, pill and bar across lobby, HUD and
+                        overlays.
+    UI sounds           On. Menu blips only; gameplay audio is untouched.
+
+THE ACCESS CONTRACT
+    Access settings are cosmetic by contract. Turning every one of them on
+    leaves compute_stats() byte-identical, and the --lobby harness asserts it.
+    Accessibility must never be a difficulty setting.
+
+NOT YET IMPLEMENTED
+    Full input remapping and layered music intensity. Phone safe-area insets
+    are implemented in autoload/mobile.gd.
+
+
+================================================================================
+22. SAVING AND PROGRESS
+================================================================================
+
+LOCATION
+    user://rng_zombie_survivors_save.json
+    On Windows: %APPDATA%/Godot/app_userdata/RNG Zombie Survivors/
+
+ROBUSTNESS
+    - A .bak copy of the previous successful save is always kept.
+    - If the main file is missing, malformed or partially corrupted, the loader
+      falls back to the backup and merges it with defaults.
+    - The schema is versioned (currently 2). New fields merge into old saves
+      additively, so an update never costs progress.
+    - A hand-edited save shows zeroes instead of erroring.
+
+WHAT IS STORED
+    - Souls, Rebirth Points, Rebirth count
+    - Skill-tree ranks and rebirth upgrade ranks
+    - Unlocks (rebirth, 5x speed, Auto-Pick)
+    - Highest wave, career kills/bosses/goldens/runs, total Souls, play time
+    - Life Souls and life best wave (prestige gain)
+    - Discovered synergies, evolutions and enemies
+    - Descent state: clears, Threat, Daily attempts, day streak, Contracts seen
+    - Winterfest state: runs, gifts, bosses defeated, collection claimed
+    - tutorial_seen (the briefing shows once)
+    - All settings, including the Auto-Pick priority list
+
+TESTING
+    --test-save redirects writes to a separate file, so no test can ever touch
+    real progress.
+
+
+PARTY CO-OP (v2.2)
+    Two players can share one run over the internet using Supabase Realtime
+    (the same project and publishable key as the ladder; no accounts).
+
+    - Lobby: the PLAY page's PARTY CO-OP card opens the room panel. The host
+      presses HOST A ROOM and reads out the 5-character room code; the guest
+      types it and presses JOIN ROOM, then READY UP. The host presses START RUN
+      and both machines load the same arena (9200 x 9200 - twice the old box).
+    - Host-authoritative: the host simulates the arena (zombies, hazards,
+      bullets, drops, waves, bosses) and sends snapshots at 12 Hz. The guest
+      sends movement at 20 Hz; the host runs the guest's gun, orbit blades and
+      stats with the guest's own build. The guest sees a mirror of the arena,
+      its own responsive movement, and the host as a partner body.
+    - Sharing: kills, XP and levels are shared; each survivor drafts their own
+      three cards from their own pool (the guest has a 20 s draft deadline).
+      Damage, downed state and revives follow the normal party rules; a party
+      wipe ends the run for both. Each machine banks its own rewards.
+    - Leaving: the host quitting mid-run tells the guest the run is over and
+      both see their results; a lost partner is reported on screen and the
+      host carries on solo.
+    - Relay (school / network filters): some networks (e.g. iboss) block the
+      host name *.supabase.co so the direct WebSocket never opens. The panel
+      has a RELAY URL field (also ?relay=wss://host on the page link, --relay on
+      desktop, RNG_RELAY_URL): when set, co-op goes through that relay, which
+      forwards frames to Supabase (relay/server.js, see relay/README.md). The
+      status then reads CONNECTED VIA RELAY. Without a relay, the panel says
+      CONNECTION FAILED and explains how to set one; enabling Secure DNS
+      (DoH) in the browser is the other way past a DNS-based filter.
+    - Gates: tests/coop_lobby.ps1 (lobby handshake), tests/coop_gate.ps1 (run,
+      draft round-trip, host-quit delivery), tests/coop_relay_gate.ps1 (the
+      same through relay/server.js) and the "coop" / "coop_relay" suite entries.
+
+
+================================================================================
+23. HOW THE PROJECT IS BUILT
+================================================================================
+
+The project is deliberately thin in scenes and heavy in scripts and data. Most
+of the game is plain GDScript over data tables, which is why so much can be
+tuned without touching logic.
+
+AUTOLOAD SINGLETONS
+    Balance              Every tuning constant (data/balance.gd)
+    Art                  Cached procedural drawing resources
+    SaveManager          JSON load/save, defaults, backup fallback
+    AchievementDatabase  Achievement definitions
+    PactDatabase         Pact definitions
+    GameState            The heart: run lifecycle, offers, stats, Souls
+    UpgradeDatabase      All cards and rarities
+    SkillTreeDatabase    140 nodes across 5 branches, prerequisites, costs, effects
+    RebirthDatabase      The 12 rebirth upgrades
+    AudioManager         Procedural SFX and the bundled soundtrack
+    Capture              Dev-only test/benchmark harness
+    Mobile               Touch detection, safe insets, UI mode
+    Seasonal             Winterfest window, countdown, gating
+    Credits              Public links and music credit
+    DescentDatabase      Acts, Gates, Contracts, Boons, Threats
+    DailyRun             The date-seeded Daily
+
+KEY FILES
+    project.godot              Project settings; entry scene is the main menu
+    scenes/game.tscn
+      + scripts/game/game.gd   Arena orchestrator: waves, spawns, pools,
+                               drops, targeting, bosses, Gates, victory
+    scripts/game/player.gd     Movement, auto-target/fire, i-frames, regen,
+                               orbit blades, shockwave, camera shake
+    scripts/game/zombie.gd     All enemy and boss behaviour, shields, status
+                               effects and visuals
+    scripts/game/bullet.gd, xp_gem.gd, soul_drop.gd, chest.gd,
+      damage_number.gd         Projectiles, pickups and feedback entities
+    scripts/game/arena.gd, hazard_field.gd, spatial_grid.gd,
+      entity_art.gd            Arena drawing, biome hazards, the 140-unit
+                               targeting grid, procedural art
+    scripts/game/lowend_batch.gd  Batched drawing for the performance tier
+    scripts/ui/                Main menu, HUD, draft, pause, death, skill
+                               tree, rebirth, settings, codex, event hub,
+                               Gate overlay, victory, profile, touch, tutorial
+    data/balance.gd            THE file for tuning. Start here.
+    data/upgrade_database.gd   27 base cards, 4 evolutions, 6 event cards
+    data/skill_tree_database.gd  140-node, 5-branch tree
+    data/rebirth_database.gd   12 rebirth upgrades
+    data/descent_database.gd   Acts, Contracts, Threats, Boons
+    data/seasonal.gd           Winterfest window and test overrides
+    data/daily_run.gd          The Daily seed, route, UTC dates
+    autoload/game_state.gd     Run lifecycle, offers, card application,
+                               stats, Souls, rebirth
+    autoload/save_manager.gd   Save format and migration
+    scripts/debug/capture.gd   The whole test harness
+    tests/                     Screenshots, logs and PowerShell runners
+
+DETERMINISM
+    Gameplay uses sim_rng. Cards, Gates and Boons use draft_rng. Cosmetics use
+    the global RNG. That separation is why --seed reproduces a run exactly and
+    why the Daily is identical for everyone on a given date.
+
+A NOTE ON WAVE STATE
+    GameState.run is the single source of truth for the current wave, quota and
+    kills. The HUD reads it directly on every refresh rather than caching a
+    copy, so the counter can never drift from the simulation.
+
+
+================================================================================
+24. PERFORMANCE DESIGN
+================================================================================
+
+Wave-20-plus performance is treated as a hard budget, not a nice-to-have. If
+an update breaks it, the update is wrong.
+
+    - Zombies, bullets, gems, Souls and damage numbers are all pooled.
+    - A 140-unit spatial grid makes targeting and separation cheaper than
+      scanning the whole horde.
+    - Crowd AI updates are throttled in a way that scales with the speed
+      multiplier, so 2x and 5x cost about what 1x costs in AI ticks.
+    - Damage-number popups are throttled to a handful per frame and capped.
+    - Gems and Souls merge above their caps.
+    - Entities outside the draw-cull range (1000 units, 880 low-end) are not
+      drawn.
+    - Player projectiles cap at 400; the horde caps at 200.
+    - Zombie bodies and bullets are painted by two single-canvas batch layers,
+      so the GPU sees a few draw calls instead of hundreds.
+    - The adaptive ladder steps effects down below 50 FPS and back up above 58.
+    - Frame rate is NEVER clamped. Low-end mode steps down effects, not the
+      frame budget.
+
+KNOWN BENCHMARKS
+    --stress    ~200 zombies
+    --bench30   Saturated wave-30 benchmark
+    --bench40   Saturated wave-40 body-cap benchmark
+    --perf      Fixed-seed sample with frame time, draw calls and node counts
+
+
+================================================================================
+25. ART, AUDIO AND CREDITS
+================================================================================
+
+ART
+    All core art is procedural and generated in-engine. There are no external
+    sprite dependencies, so gameplay readability never depends on an asset
+    pipeline. Enemies, bosses, biomes and the lobby are all drawn by code.
+
+AUDIO
+    Sound effects are synthesised in-engine. The soundtrack ships as two
+    bundled files, audio/conner_game.mp3 ("Dark Ice Interstellar") and
+    audio/test.mp3 ("Dead Weight"). By default the game cycles through both;
+    Settings > Audio can pin one track, which then repeats on its own.
+
+    Browsers block audio until the first click, tap or key press. The
+    soundtrack starts on that gesture and restarts itself if the audio device
+    opens late. A watchdog restarts the stream if a browser ends it without
+    the normal finished signal, so it cannot silently stop at the loop point.
+
+    Nothing streams from a third party. There is no YouTube embed, no radio
+    panel and no online music dependency, so the Web build stays fully offline
+    once loaded.
+
+CREDITS
+    Game and design    The RNG Zombie Survivors project
+    Engine             Godot Engine 4.7 (godotengine.org)
+    Soundtrack         "Dark Ice Interstellar" and "Dead Weight", bundled as
+                       audio/conner_game.mp3 and audio/test.mp3, credited in
+                       data/credits.gd and the in-game Music & Credits screen
+
+
+================================================================================
+26. RUNNING, TESTING AND EXPORTING
+================================================================================
+
+RUN FROM SOURCE
+    1. Install Godot 4.7 (standard build, NOT .NET).
+    2. Open project.godot in the editor, or from a terminal:
+
+           godot --path .
+
+    3. The main menu loads first. Press F5 in the editor if you change the
+       entry scene.
+
+WEB EXPORT
+    The export preset is named "Web" and writes to build/web/index.html:
+
+           godot --headless --path . --export-release Web build/web/index.html
+
+    A ready-to-serve build already exists in build/web/. Browsers refuse to
+    load game files from file://, so serve it over HTTP:
+
+           python -m http.server 8000 --directory build/web
+
+    Then open http://localhost:8000/
+
+PUBLISHING
+    npx surge build/web rng-zombie-survivors.surge.sh
+    npx surge build/web littleguy22.surge.sh
+
+TEST FLAGS
+    Flags go after -- on the command line. The harness is dev-only and only
+    spins up when a flag is supplied. Screenshots and logs go to tests/, which
+    the Web export filter excludes.
+
+    --smoke          Boot/parse smoke test; logs SMOKE_OK
+    --smokedeath     Lethal hit and results-screen gate
+    --lobby          Main-menu pages, settings and records gate
+    --meta           Meta screens and records capture
+    --tree           Deep Constellation gate: 140-node budget, frozen legacy
+                     costs, bulk-buy exactness, new effect hooks
+    --codex          Six-tab Codex render and navigation gate
+    --descent        Four-Act run, boss guard, clear and victory
+    --gates          Gate routes, Contract/Boons, responsive layout
+    --contract       All 10 Contracts, effects and Gate rewards
+    --threat         Threat unlock ladder, clamping and titles
+    --daily          Local Daily seed, route, 1x lock and bank-once rule
+    --boons          Card Boon rarity, draft and safe-road path
+    --seedcheck      Same-seed draft determinism gate
+    --downed         Last Stand revive and failure-clock gate
+    --bench40        Saturated wave-40 body-cap benchmark
+    --migration      v1/v1.8 save migration and defaults gate
+    --capture        General screenshot capture
+    --gallery        Enemy/gallery capture
+    --mobile         Force the touch/mobile layout
+    --perf           Performance sample
+    --stress         200-zombie stress scene
+    --weapons        Weapon audit / balance report
+    --bench30        Saturated wave-30 benchmark (?bench30=1 on web)
+    --audio          Soundtrack gate: stream, bus, peak and loop wrap
+    --sim            Simulated run
+    --simlong        Long simulation (wave 40+)
+    --combat         Combat scenario capture
+    --boss           Boss scenario capture
+    --profile        Profile overlay render and badge gate
+    --achievements   Achievement unlock, backfill and toast gate
+    --eventmenu      Open the Winterfest event hub
+    --eventfest      Winterfest scenario capture
+    --event          Force the seasonal window ON
+    --no-event       Force the seasonal window OFF
+    --test-save      Use an isolated test save file
+    --seed <n>       Fixed seed for reproducible runs
+    --coop-lobby-gate  Headless two-process lobby handshake (tests/coop_lobby.ps1)
+    --coop-gate      Headless two-process co-op run gate; --coop-quit adds the
+                     host-quit / guest run-over check (tests/coop_gate.ps1)
+
+    Web-only query strings: ?bench30=1, ?audiotest=1, ?audiowatch=1,
+    ?daily=YYYYMMDD
+
+    Example:
+
+           godot --headless --path . -- --smoke --test-save
+
+
+================================================================================
+27. VERSION HISTORY
+================================================================================
+
+    1.0      Launch. Endless waves, card drafts, Souls, rebirth, skill tree.
+    1.1      First Steps. Four-page Survival Briefing, tutorial flag.
+    1.2      Build Craft. Four evolutions, behaviour upgrades, Build Codex,
+             damage breakdown, earned rerolls and banishes.
+    1.3      Bestiary. Bulwark, Burrower, Shrieker; elite modifiers; Siege
+             Warden; Ash Yard; Bestiary tab.
+    1.4      Frame Perfect. Adaptive quality, batched rendering, audio pooling,
+             Web settings, weapon balance pass.
+    1.5      Winterfest. Frostfall Village, Krampus, Frost Monarch, event
+             cards, gift chests, credits screen.
+    1.5.1    Low-End & Deep Skills. Low-end mode, 4600x4600 arena, 72 nodes,
+             constellation UI, fog of war.
+    1.5.2    Performance. Batched entity drawing, lean simulation, 30 Hz
+             physics on weak hardware, capped pickups, unbounded frame rate.
+    1.6      Meta 2.0. Branch identities, keystones, four pacts, rebirth
+             preview, achievements, profile, build presets.
+    1.6.1    Audio Hotfix. Web soundtrack unlock on first input.
+    1.6.2    Loop Guard. Soundtrack loops; watchdog restarts a stalled stream.
+    1.7      Lobby & Access. Survivor Lobby, run history, next-run briefing,
+             reduced motion, signal mode, text scaling, high contrast, per-
+             biome bests, time played, day streak, blade crit fix.
+    1.8      Winterfest Lobby. Rebuilt lobby in a winter palette; Downed
+             state with a bleed-out clock and proximity revive; co-op removed.
+    1.9      The Descent. Four Acts, Gates, 10 Contracts, 10 Threats, Boons,
+             Daily Descent, two Gate biomes, 8 cards, 2 evolutions, new
+             achievements, solo Last Stand.
+    1.9.1    Descent Fixes. Playtime counted once; Daily and streak share one
+             UTC clock; card Boons are real drafts at their own rarity;
+             Famine's Rare card survives the safe road; card drafts survive
+             the wave transition.
+    1.9.2    Last Stand & Lobby Fixes. A Last Stand no longer leaves the body
+             stuck downed, which could make a run unlosable; the Threat card
+             explains its own unlock requirement; the lobby's middle dots were
+             mojibake and are fixed.
+    2.0.0    Living Game (offline). Save export/import with a checksum and a
+             .bak safety copy; versioned challenge codes; a local Daily archive
+             of past UTC dates and their bests; a LIVING GAME card in the lobby.
+             Echo ghosts and offline modifiers deferred to v2.0.5 / v2.1.5.
+     2.1.0    Deep Constellation. The skill tree grows from 3 branches (72
+             nodes) to 5 (140 nodes, 1,000+ ranks): Chaos and Descent join
+             Offense, Defense and Utility, each with two keystones. Bulk buy
+             (1x / 5x / Max) and quick branch navigation. The legacy 72 nodes
+             keep their ranks and costs.
+     2.2.0    Party Co-op. Two-player online co-op over Supabase Realtime rooms
+             (PARTY CO-OP lobby card, host/join by code, ready/start), host-
+             authoritative snapshots, partner body and party HUD, shared XP
+             with per-player drafts, partner targeting and revives, run-over
+             delivery. Arena doubled to 9200 x 9200. Skill tree screen FPS
+             pass (cached geometry/text widths, off-canvas skipping).
+     Online   Optional Supabase layer: global TODAY'S DAILY and ALL-TIME DESCENT
+             leaderboards, automatic run submission, device-key identity with
+             editable name, cloud save backup/restore and the ONLINE LADDER
+             panel on the lobby PLAY page. Local play stays fully offline.
+
+Full plans and detailed changelogs live in ROADMAP.md and the PLAN-v*.md files.
+
+
+================================================================================
+28. ROADMAP (PLANNED, NOT SHIPPED)
+================================================================================
+
+The v2.x plan is four milestones. The core game stays offline-first on purpose:
+every offline feature works with the network off. Since the Online layer, an
+optional Supabase backend adds a global Daily/Descent ladder and cloud save
+backup; it is best-effort and never gates local play. Accounts, matchmaking and
+server-authoritative simulation remain out of scope.
+
+    v2.0  Living Game (offline)
+          Save export/import (JSON or base64, with a .bak safety copy).
+          Challenge Codes: a deterministic seed + Threat + Pact + Gate route
+          you can send to someone as text.
+          Daily Archive UI: past UTC dates, read-only.
+          Local Echo Ghosts: a lightweight pace marker of your best run.
+          Optional offline run modifiers.
+
+    v2.1  Deep Constellation  [SHIPPED as 2.1.0]
+          The skill tree grew from 3 branches (72 nodes) to 5: Offense,
+          Defense, Utility, Chaos and Descent - 140 nodes and 1,006 ranks,
+          with bulk buy (1x / 5x / Max) and quick branch navigation. Chaos
+          pays in draft control and wagers; Descent pays in run-structure
+          Souls. The legacy 72 nodes kept their ranks and costs.
+
+    v2.1.5  Blood Moon
+          A reusable offline season framework in seasonal.gd, proven by a
+          second event: Crimson Mire biome, 2 bosses, 6 cards, Codex tab.
+          This is independent of v2.1 - it can ship before or after the
+          tree, because the two share no code or save data.
+
+    v2.2  The Arsenal
+          Three new Weapon Evolutions (Absolute Zero, Carpet Bomb, Breach
+          Volley), two new Pacts (Reckless, Harvester), and Endless
+          Milestones - Cursed Contracts every 10 waves past wave 40.
+
+    v2.3  Mastery & Polish
+          Full keyboard and gamepad input remapping, dynamic layered audio
+          intensity for bosses and Last Stand, and zero-power Mastery badges
+          and titles (Threat 10 per Pact, no-Evolution clears, 7-day Daily
+          streak).
+
+The live plan, with slices, acceptance checks and open decisions, is ROADMAP.md.
+It is the source of truth; this section is a summary.
+
+
+================================================================================
+29. DESIGN RULES THE PROJECT LIVES BY
+================================================================================
+
+These are the rules every update is measured against:
+
+    1. No AFK builds. If a build can win with the keyboard untouched, it is
+       broken.
+    2. Protect wave-20+ performance. New content stays within 10% of the
+       existing frame time at wave 30.
+    3. Readability first. A new enemy must be understandable within two
+       seconds, and a first-time player should be able to name its counter.
+    4. Procedural by default. Core art and SFX are generated in-engine.
+    5. Respect old saves. New fields merge additively; a malformed save falls
+       back to its backup.
+    6. Ship small, testable slices, each with its own harness gate.
+    7. Accessibility is cosmetic. It never changes the numbers.
+    8. Single source of truth. One writer per value, every reader sees it.
+       (This is the rule the wave counter now follows.)
+
+
+================================================================================
+                          FOR THE SHORT VERSION:
+
+     Move. Draft. Evolve. Die. Spend Souls. Rebirth. Repeat.
+
+================================================================================
+                          End of GAME-GUIDE.txt
+================================================================================

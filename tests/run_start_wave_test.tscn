@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://7pkr2e7waehe"]
+
+[ext_resource type="Script" uid="uid://611gylrnlwxr" path="res://scripts/debug/run_start_wave_test.gd" id="1"]
+
+[node name="RunStartWaveTest" type="Node" unique_id=1959042936]
+script = ExtResource("1")

@@ -1,0 +1,25 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Export / build output (rebuilt by the Godot export preset)
+build/
+
+# Node deps for the co-op relay (npm install)
+node_modules/
+
+# Test / bench logs and scratch output
+*.log
+tests/*.log
+tests/*.err
+tests/*.err.txt
+tests/suite_*.log
+tests/suite_*.err.txt
+tests/v19_results.txt
+tests/_matrix_*.txt
+tests/_boons*.log
+tests/_tp_*.log
+tests/_tp_*.err.txt
+
+# Local deploy metadata
+site/.surge/

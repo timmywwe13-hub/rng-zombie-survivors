@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://c4o78o0pcfqsv"]
+
+[ext_resource type="Script" uid="uid://bhy6rie0s4vdh" path="res://scripts/ui/pause_menu.gd" id="1_pause"]
+
+[node name="PauseMenu" type="Control" unique_id=690329055]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_pause")

@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://bk23js5gskreo"]
+
+[ext_resource type="Script" uid="uid://c2apkwvkoe6pi" path="res://scripts/game/player.gd" id="1_player"]
+
+[node name="Player" type="Node2D" unique_id=1864511460]
+script = ExtResource("1_player")
+
+[node name="Camera2D" type="Camera2D" parent="." unique_id=448398529]
+limit_left = -2000
+limit_top = -2000
+limit_right = 2000
+limit_bottom = 2000
+position_smoothing_enabled = true
+position_smoothing_speed = 7.5

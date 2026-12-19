@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://bruhjenv84dw4"]
+
+[ext_resource type="Script" uid="uid://c54vyuukxb658" path="res://scripts/game/game.gd" id="1_game"]
+[ext_resource type="Script" uid="uid://ddiwmf2siad2v" path="res://scripts/game/arena.gd" id="2_arena"]
+[ext_resource type="Script" uid="uid://bc6mcdpdjovyd" path="res://scripts/game/fx_layer.gd" id="3_fx"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="4_player"]
+
+[node name="Game" type="Node2D" unique_id=1953916666]
+script = ExtResource("1_game")
+
+[node name="Arena" type="Node2D" parent="." unique_id=913230535]
+script = ExtResource("2_arena")
+
+[node name="Entities" type="Node2D" parent="." unique_id=1833402067]
+
+[node name="FX" type="Node2D" parent="." unique_id=158330694]
+script = ExtResource("3_fx")
+
+[node name="Player" parent="." unique_id=1340906035 instance=ExtResource("4_player")]
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=398642691]
+
+[node name="Overlays" type="CanvasLayer" parent="." unique_id=1403049997]
+layer = 10

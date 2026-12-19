@@ -1,0 +1,29 @@
+**v1.7 - Lobby & Access is live**
+
+The main menu is gone. In its place: a proper **Survivor Lobby** - a nav rail with four panes (PLAY, PREP, RECORDS, OPTIONS) and a side panel that tells you what your next run actually looks like before you commit.
+
+**The lobby**
+- Next-run briefing: souls, RP, active pact, first boss, starting level, rerolls and banishes, all on screen
+- Run history: your last five runs with wave, souls, time, level and biome
+- Closest goal: the achievement you're nearest to, with a progress bar
+- Keyboard paging (1-4, TAB, C) and quick chips for motion / signal / text size
+
+**Comfort & Access**
+- Reduced Motion - one switch silences shake, snowfall and lobby drift
+- Signal Mode - tier text on cards, CRIT on damage numbers, ON/OFF toggles, so nothing relies on colour alone
+- High Contrast - thickens and brightens every panel, card and bar, and retints screens that are already open
+- Text size 100 / 115 / 130%, three audio mixes, and a UI sounds switch that silences every menu
+- All of it is also in the in-run settings, so you can change it mid-run
+
+**Records that mean something**
+- TIME PLAYED, DAY STREAK, and per-biome best waves on the RECORDS pane
+- Streak is date-guarded: ten runs in one evening = one day
+
+**Fixes**
+- Orbit blades can crit now - they were the only damage source that couldn't, which is why blades disappeared from maxed builds
+- Fixed a card that painted past the menu column on the OPTIONS pane
+- RECORDS updates the instant a run ends instead of a page later
+- TAB and 1-4 keep focus on the pane they open, so Enter and the arrows still work
+- The options footer describes your switches instead of always claiming motion is reduced
+
+Nothing new to shoot yet - v1.7 is the front door and the settings. v1.8 gets the content.
