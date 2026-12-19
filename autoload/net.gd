@@ -66,6 +66,22 @@ var _pending_topic := ""
 var _joined := false
 var _join_deadline_ms := 0
 
+# --- HTTP long-poll fallback transport (for networks that block WebSockets) --
+# Same relay, same frames: POST /poll/send batches outgoing frames, a standing
+# GET /poll/recv long-poll receives incoming ones.
+var _poll_mode := false
+var _poll_id := ""
+var _poll_token := ""
+var _poll_send_http: HTTPRequest = null
+var _poll_recv_http: HTTPRequest = null
+var _poll_outbox: Array = []
+var _poll_send_busy := false
+var _poll_recv_busy := false
+var _poll_closed := false
+var _poll_send_failures := 0
+var _poll_recv_failures := 0
+var _poll_next_ms := 0
+
 # --- Lobby state ------------------------------------------------------------
 var lobby_members: Dictionary = {}   # id -> {id, name, meta, pact, ready, level, ping_ms, last_seen_ms}
 var room_created_ms := 0
@@ -265,7 +281,7 @@ func join_room(code: String, display_name: String, meta: Dictionary, pact: Strin
 	return true
 
 func leave() -> void:
-	if not active and not connected and _ws == null:
+	if not active and not connected and _ws == null and not _poll_mode:
 		return
 	if connected and _joined and not in_run:
 		_broadcast("leave", {"id": my_id})
@@ -343,19 +359,23 @@ func _ws_url() -> String:
 	return _relay_ws_url() if via_relay else _direct_ws_url()
 
 func _connect_ws() -> void:
-	if _ws != null:
+	if _ws != null or _poll_mode:
 		_close_ws()
 	# A configured relay URL means the player (or the page) asked for it: use
 	# it straight away. Without one, connect directly to Supabase.
 	via_relay = relay_url != ""
-	_ws = WebSocketPeer.new()
-	_ws.inbound_buffer_size = 256 * 1024
-	_ws.outbound_buffer_size = 256 * 1024
 	_topic = ""
 	_joined = false
 	_pending_topic = TOPIC_PREFIX + ROOM_PREFIX + "_" + room_code
 	_join_ref += 1
 	_ref = 1
+	if via_relay and (OS.get_cmdline_user_args().has("--coop-poll") or OS.get_environment("RNG_FORCE_POLL") == "1"):
+		# Test hook: go straight to the HTTP long-poll transport.
+		_start_poll_transport()
+		return
+	_ws = WebSocketPeer.new()
+	_ws.inbound_buffer_size = 256 * 1024
+	_ws.outbound_buffer_size = 256 * 1024
 	if OS.get_cmdline_user_args().has("--coop-trace"):
 		print("COOP_TRACE connect url=%s relay=%s" % [_ws_url().substr(0, 90), str(via_relay)])
 	var err := _ws.connect_to_url(_ws_url())
@@ -372,14 +392,31 @@ func _close_ws() -> void:
 	if _ws != null:
 		_ws.close()
 		_ws = null
+	if _poll_mode:
+		_poll_mode = false
+		_poll_outbox.clear()
+		_poll_closed = false
+		if _poll_recv_http != null and _poll_recv_busy:
+			_poll_recv_http.cancel_request()
+		if _poll_send_http != null and _poll_send_busy:
+			_poll_send_http.cancel_request()
+		_poll_send_busy = false
+		_poll_recv_busy = false
 	_joined = false
 	connecting = false
 
-func _handle_connect_fail(msg: String) -> void:
+func _handle_connect_fail(msg: String, allow_poll_fallback: bool = true) -> void:
+	if allow_poll_fallback and active and via_relay and not _poll_mode:
+		# The relay is configured but its WebSocket could not be opened. Many
+		# school filters block WebSockets entirely, so switch to the relay's
+		# HTTPS long-poll transport (same relay host, same frames).
+		if _ws != null:
+			_ws.close()
+			_ws = null
+		_start_poll_transport()
+		return
 	if active and via_relay:
-		# The relay itself could not be reached: most likely the filter blocks
-		# that host name too. Say so, and note the room code was not live.
-		msg = msg + " The relay host (%s) could not be reached or is still waking up (free hosts sleep when idle). Wait a few seconds and try again." % relay_url.get_slice("://", 1).get_slice("/", 0)
+		msg = msg + " The relay host (%s) could not be reached (WebSocket and HTTPS both failed), or it is still waking up - wait a few seconds and try again." % relay_url.get_slice("://", 1).get_slice("/", 0)
 	elif active and relay_url == "":
 		# Direct only and nothing else to try: explain the likely cause.
 		msg = msg + " If a school or work filter blocks supabase.co, put a RELAY URL in this panel (or add ?relay=wss://host to the page link)."
@@ -390,9 +427,174 @@ func _handle_connect_fail(msg: String) -> void:
 	if _ws != null:
 		_ws.close()
 		_ws = null
+	if _poll_mode:
+		_poll_mode = false
+		_poll_outbox.clear()
+		if _poll_recv_http != null and _poll_recv_busy:
+			_poll_recv_http.cancel_request()
+		if _poll_send_http != null and _poll_send_busy:
+			_poll_send_http.cancel_request()
+		_poll_send_busy = false
+		_poll_recv_busy = false
 	error_occurred.emit(msg)
 	status_changed.emit()
 	connected_changed.emit()
+
+# --- HTTP long-poll transport ------------------------------------------------
+func _poll_http_base() -> String:
+	if relay_url.begins_with("wss://"):
+		return "https://" + relay_url.substr(6)
+	if relay_url.begins_with("ws://"):
+		return "http://" + relay_url.substr(5)
+	return relay_url
+
+func _ensure_poll_nodes() -> void:
+	if _poll_send_http == null:
+		_poll_send_http = HTTPRequest.new()
+		_poll_send_http.timeout = 20.0
+		add_child(_poll_send_http)
+		_poll_send_http.request_completed.connect(_on_poll_send_done)
+	if _poll_recv_http == null:
+		_poll_recv_http = HTTPRequest.new()
+		_poll_recv_http.timeout = 30.0
+		add_child(_poll_recv_http)
+		_poll_recv_http.request_completed.connect(_on_poll_recv_done)
+
+func _poll_transport_ready() -> bool:
+	return _poll_mode and active and not _poll_closed and (connecting or connected)
+
+func _start_poll_transport() -> void:
+	_ws = null
+	_poll_mode = true
+	_poll_id = "c%d_%d_%d" % [my_id, Time.get_ticks_usec(), randi() % 100000]
+	_poll_token = _b64url(_direct_ws_url())
+	_poll_outbox.clear()
+	_poll_send_busy = false
+	_poll_recv_busy = false
+	_poll_closed = false
+	_poll_send_failures = 0
+	_poll_recv_failures = 0
+	_poll_next_ms = 0
+	_joined = false
+	connecting = true
+	connected = false
+	status_text = "CONNECTING VIA RELAY..."
+	_join_deadline_ms = Time.get_ticks_msec() + int(RELAY_CONNECT_TIMEOUT * 1000.0)
+	_heartbeat_ms = Time.get_ticks_msec() + 25000
+	_ensure_poll_nodes()
+	if OS.get_cmdline_user_args().has("--coop-trace"):
+		print("COOP_TRACE poll transport start id=%s base=%s" % [_poll_id, _poll_http_base()])
+	# Send the channel join straight away (queued in the outbox until flushed).
+	_send_join()
+
+func _poll_transport_poll() -> void:
+	if not _poll_mode or not active:
+		return
+	if not connected and Time.get_ticks_msec() > _join_deadline_ms:
+		_handle_connect_fail("Connection timed out.", false)
+		return
+	var now := Time.get_ticks_msec()
+	if not _poll_recv_busy and now >= _poll_next_ms:
+		_start_poll_recv()
+	if not _poll_send_busy and not _poll_outbox.is_empty():
+		_start_poll_send()
+
+func _start_poll_recv() -> void:
+	_poll_recv_busy = true
+	var url := "%s/poll/recv?c=%s&b=%s&wait=15000" % [_poll_http_base(), _poll_id, _poll_token]
+	var err := _poll_recv_http.request(url, PackedStringArray(), HTTPClient.METHOD_GET)
+	if err != OK:
+		_poll_recv_busy = false
+		_poll_recv_failures += 1
+		_poll_next_ms = Time.get_ticks_msec() + 600
+		if not connected and _poll_recv_failures >= 3:
+			_handle_connect_fail("Connection failed.", false)
+
+func _on_poll_recv_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_poll_recv_busy = false
+	if not _poll_mode:
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_poll_recv_failures += 1
+		_poll_next_ms = Time.get_ticks_msec() + 600
+		if not connected and _poll_recv_failures >= 3:
+			_handle_connect_fail("Connection failed.", false)
+		return
+	_poll_recv_failures = 0
+	var data = JSON.parse_string(body.get_string_from_utf8())
+	if not (data is Dictionary):
+		return
+	var d: Dictionary = data
+	if bool(d.get("closed", false)):
+		_on_poll_upstream_closed()
+		return
+	var msgs = d.get("msgs", [])
+	if msgs is Array:
+		for m in msgs:
+			if m is String:
+				_handle_phoenix(m)
+
+func _start_poll_send() -> void:
+	var batch: Array = []
+	var total := 0
+	while not _poll_outbox.is_empty() and batch.size() < 40:
+		var t: String = _poll_outbox[0]
+		if not batch.is_empty() and total + t.length() > 48000:
+			break
+		batch.append(t)
+		total += t.length()
+		_poll_outbox.pop_front()
+	_poll_send_busy = true
+	var body := JSON.stringify(batch)
+	var url := "%s/poll/send?c=%s&b=%s" % [_poll_http_base(), _poll_id, _poll_token]
+	var err := _poll_send_http.request(url, PackedStringArray(["Content-Type: text/plain;charset=UTF-8"]), HTTPClient.METHOD_POST, body)
+	if err != OK:
+		_poll_send_busy = false
+		_poll_send_failures += 1
+		_requeue_poll_batch(batch)
+
+func _requeue_poll_batch(batch: Array) -> void:
+	if batch.is_empty():
+		return
+	for i in range(batch.size() - 1, -1, -1):
+		_poll_outbox.push_front(batch[i])
+	while _poll_outbox.size() > 120:
+		_poll_outbox.pop_front()
+
+func _on_poll_send_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_poll_send_busy = false
+	if not _poll_mode:
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		_poll_send_failures += 1
+		_poll_next_ms = Time.get_ticks_msec() + 500
+		if not connected and _poll_send_failures >= 3:
+			_handle_connect_fail("Connection failed.", false)
+		return
+	_poll_send_failures = 0
+	var data = JSON.parse_string(body.get_string_from_utf8())
+	if data is Dictionary and bool(data.get("closed", false)):
+		_on_poll_upstream_closed()
+
+func _on_poll_upstream_closed() -> void:
+	if not _poll_mode:
+		return
+	_poll_mode = false
+	_poll_closed = true
+	_poll_outbox.clear()
+	_poll_send_busy = false
+	_poll_recv_busy = false
+	_joined = false
+	var was_connecting := connecting
+	connecting = false
+	var was_connected := connected
+	connected = false
+	if not was_connected and was_connecting and active:
+		_handle_connect_fail("Connection failed.", false)
+	elif was_connected or active:
+		_handle_disconnect("Connection closed.")
+	connected_changed.emit()
+	status_changed.emit()
 
 func _poll_ws() -> void:
 	if _ws == null:
@@ -439,11 +641,17 @@ func _send_join() -> void:
 	_joined = true  # provisional until phx_reply ok
 
 func _send_phoenix(topic: String, event: String, payload: Dictionary, ref: String = "") -> void:
-	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
-		return
 	var msg := {"topic": topic, "event": event, "payload": payload, "ref": ref}
 	var text := JSON.stringify(msg)
 	if text.to_utf8_buffer().size() > MAX_PAYLOAD_BYTES:
+		return
+	if _poll_mode:
+		if _poll_transport_ready():
+			_poll_outbox.append(text)
+			while _poll_outbox.size() > 200:
+				_poll_outbox.pop_front()
+		return
+	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
 	_ws.send_text(text)
 
@@ -473,7 +681,7 @@ func _handle_reply(payload: Dictionary) -> void:
 	if status != "ok":
 		var resp = payload.get("response", {})
 		var reason := String(resp.get("reason", "channel join failed")) if resp is Dictionary else "channel join failed"
-		_handle_connect_fail("Room refused: %s" % reason)
+		_handle_connect_fail("Room refused: %s" % reason, false)
 		return
 	if not connected:
 		connected = true
@@ -963,7 +1171,9 @@ func _on_pong(b: Dictionary) -> void:
 func _process(_delta: float) -> void:
 	if _reconnecting:
 		_try_reconnect()
-	if _ws != null:
+	if _poll_mode:
+		_poll_transport_poll()
+	elif _ws != null:
 		_poll_ws()
 	if not connected:
 		return
