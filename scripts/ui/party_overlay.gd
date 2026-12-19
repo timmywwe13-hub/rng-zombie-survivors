@@ -333,7 +333,7 @@ func _refresh() -> void:
 	start_button.disabled = not (Net.is_host() and in_room and (guest.is_empty() or guest_ready))
 	ready_button.text = "UNREADY" if _ready_on else "READY UP"
 	status_label.text = Net.status_text if not Net.status_text.is_empty() else ("OFFLINE" if not Net.active else "CONNECTING...")
-	if Net.active and not Net.room_code.is_empty():
+	if in_room and not Net.room_code.is_empty():
 		room_label.text = "ROOM CODE:  %s" % Net.room_code
 	else:
 		room_label.text = ""

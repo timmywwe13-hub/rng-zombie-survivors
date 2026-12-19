@@ -364,7 +364,11 @@ func _close_ws() -> void:
 	connecting = false
 
 func _handle_connect_fail(msg: String) -> void:
-	if active and not via_relay and relay_url == "":
+	if active and via_relay:
+		# The relay itself could not be reached: most likely the filter blocks
+		# that host name too. Say so, and note the room code was not live.
+		msg = msg + " The relay host (%s) could not be reached from this network - it may be blocked too. Try a different relay URL." % relay_url.get_slice("://", 1).get_slice("/", 0)
+	elif active and relay_url == "":
 		# Direct only and nothing else to try: explain the likely cause.
 		msg = msg + " If a school or work filter blocks supabase.co, put a RELAY URL in this panel (or add ?relay=wss://host to the page link)."
 	last_error = msg
