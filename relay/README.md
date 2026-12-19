@@ -63,11 +63,14 @@ Any host that runs a small Node process over HTTPS/WSS works.
 
 ### Render (free, no server to manage)
 
-1. Create a GitHub repository with this `relay/` folder and push it.
-2. On <https://dashboard.render.com> → **New → Blueprint** → pick the repo.
-   Render reads `relay/render.yaml` and creates the service
-   `rng-coop-relay` (root dir `relay`, `npm install --omit=dev`, `node server.js`,
-   health check `/health`).
+The game's GitHub repo is <https://github.com/timmywwe13-hub/rng-zombie-survivors>
+(contains this `relay/` folder and a root `render.yaml`).
+
+1. Sign in at <https://dashboard.render.com> (GitHub login works) and connect
+   the `rng-zombie-survivors` repo when asked.
+2. **New → Blueprint** → pick the repo. Render reads the root `render.yaml`
+   and creates the service `rng-coop-relay` (root dir `relay`,
+   `npm install --omit=dev`, `node server.js`, health check `/health`).
 3. Copy the service URL, e.g. `https://rng-coop-relay.onrender.com`.
    Put `wss://rng-coop-relay.onrender.com` in the RELAY URL field (or `?relay=`).
    (Free instances sleep when idle; the first connection can take ~30 s to wake.)

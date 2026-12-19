@@ -1,0 +1,13 @@
+# Render Blueprint: deploys the co-op relay (relay/server.js) as a free web
+# service. On render.com: New -> Blueprint -> pick this repo (it reads this
+# file at the repo root automatically). The service URL it gives you is the
+# relay address for the game's RELAY URL field (use wss://<that host>).
+services:
+  - type: web
+    name: rng-coop-relay
+    runtime: node
+    plan: free
+    rootDir: relay
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
