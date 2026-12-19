@@ -40,6 +40,7 @@ const CONNECT_TIMEOUT := 12.0
 # Free relay hosts (Render/Railway) sleep when idle and can take up to a minute
 # to wake on the first connection, so the relay path waits much longer.
 const RELAY_CONNECT_TIMEOUT := 75.0
+const POLL_RECV_WAIT_MS := 2500
 const MAX_PAYLOAD_BYTES := 6000
 const ROOM_PREFIX := "rngcoop"
 const ROOM_TTL_MS := 10 * 60 * 1000
@@ -82,8 +83,6 @@ var _poll_send_failures := 0
 var _poll_recv_failures := 0
 var _poll_next_ms := 0
 var _poll_last_err := ""
-var _poll_rx_upgrade := true
-var _poll_joined_ms := 0
 var _poll_send_next_ms := 0
 var _poll_recv_started_ms := 0
 
@@ -480,8 +479,6 @@ func _start_poll_transport() -> void:
 	_poll_send_failures = 0
 	_poll_recv_failures = 0
 	_poll_last_err = ""
-	_poll_rx_upgrade = true
-	_poll_joined_ms = 0
 	_poll_next_ms = 0
 	_joined = false
 	connecting = true
@@ -535,13 +532,10 @@ func _poll_note_failure(what: String, code: int, result: int = 0) -> void:
 func _start_poll_recv() -> void:
 	_poll_recv_busy = true
 	_poll_recv_started_ms = Time.get_ticks_msec()
-	# While messages are flowing use a short long-poll (a message that arrives
-	# right after a poll returns waits at most this long); when things are
-	# quiet use a longer one to save requests. If the network holds polls open
-	# for a long time (buffering proxies), the successful shorter poll that
-	# follows upgrades the wait back up.
-	var wait_ms := 13000 if _poll_rx_upgrade else 3000
-	var url := "%s/poll/recv?c=%s&b=%s&wait=%d" % [_poll_http_base(), _poll_id, _poll_token, wait_ms]
+	# Hold the poll for at most 2.5 s. It still returns the instant a message
+	# arrives, but a filter/proxy that buffers or kills long-held responses
+	# can never stall the connection: every request finishes quickly.
+	var url := "%s/poll/recv?c=%s&b=%s&wait=%d" % [_poll_http_base(), _poll_id, _poll_token, POLL_RECV_WAIT_MS]
 	var err := _poll_recv_http.request(url, PackedStringArray(), HTTPClient.METHOD_GET)
 	if err != OK:
 		_poll_recv_busy = false
@@ -560,8 +554,6 @@ func _on_poll_recv_done(result: int, response_code: int, _headers: PackedStringA
 		if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
 			_handle_connect_fail(_poll_fail_message(), false)
 		return
-	if _poll_rx_upgrade and Time.get_ticks_msec() - _poll_recv_started_ms < 9000:
-		_poll_rx_upgrade = false
 	_poll_recv_failures = 0
 	var data = JSON.parse_string(body.get_string_from_utf8())
 	if not (data is Dictionary):
