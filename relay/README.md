@@ -50,6 +50,26 @@ the filter, both use the same relay.
 
 The lobby shows `CONNECTED VIA RELAY` when the relay path is active.
 
+### When WebSockets are blocked entirely (HTTPS long-poll fallback)
+
+Some filters refuse every WebSocket upgrade, even to allowed hosts (the game's
+`wstest.html` shows every row ERROR in ~0.5 s). The game then automatically
+switches to the same relay over plain HTTPS:
+
+```
+POST https://<relay-host>/poll/send?c=<client>&b=<token>   body: ["<frame>", ...]
+GET  https://<relay-host>/poll/recv?c=<client>&b=<token>&wait=15000 -> {"msgs":[...]}
+```
+
+The frames are identical to the WebSocket ones (the relay opens the Supabase
+WebSocket on the server side and queues up to 20 s per poll). No setting is
+needed - a failed relay WebSocket triggers the fallback; the status stays
+`CONNECTING VIA RELAY...` then `CONNECTED VIA RELAY`. `tests/coop_relay_gate.ps1`
+and the `coop_relay` suite entry run the gate through both transports
+(`BLOCK_WS=1` makes the local relay refuse WebSocket upgrades so the fallback
+is exercised). Expect a little more latency than WebSockets (polling adds up to
+one round trip).
+
 ## Run it locally (testing)
 
 ```powershell

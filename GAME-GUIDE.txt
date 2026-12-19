@@ -951,9 +951,12 @@ PARTY CO-OP (v2.2)
       has a RELAY URL field (also ?relay=wss://host on the page link, --relay on
       desktop, RNG_RELAY_URL): when set, co-op goes through that relay, which
       forwards frames to Supabase (relay/server.js, see relay/README.md). The
-      status then reads CONNECTED VIA RELAY. Without a relay, the panel says
-      CONNECTION FAILED and explains how to set one; enabling Secure DNS
-      (DoH) in the browser is the other way past a DNS-based filter.
+      status then reads CONNECTED VIA RELAY. If the filter blocks WebSockets
+      entirely, the game falls back to the relay's HTTPS long-poll endpoints
+      (/poll/send, /poll/recv) automatically - same relay URL, no setting.
+      Without a relay, the panel says CONNECTION FAILED and explains how to
+      set one; enabling Secure DNS (DoH) in the browser is the other way past
+      a DNS-based filter.
     - Gates: tests/coop_lobby.ps1 (lobby handshake), tests/coop_gate.ps1 (run,
       draft round-trip, host-quit delivery), tests/coop_relay_gate.ps1 (the
       same through relay/server.js) and the "coop" / "coop_relay" suite entries.
