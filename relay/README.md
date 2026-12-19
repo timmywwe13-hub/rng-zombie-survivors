@@ -19,8 +19,12 @@ browser  ──wss──▶  relay (your host)  ──wss──▶  *.supabase.c
 ## The URL the game connects to
 
 ```
-wss://<relay-host>/ws?upstream=<url-encoded Supabase Realtime wss URL>
+wss://<relay-host>/ws?b=<base64url of the Supabase Realtime wss URL>
 ```
+
+The upstream URL is base64url-encoded into the `b` token so URL-scanning
+network filters cannot see `supabase.co` in the request; the old
+`?upstream=<url-encoded URL>` form is still accepted by the relay.
 
 The game builds this for you: enter the relay's base address (for example
 `wss://rng-coop-relay.onrender.com`) in the **RELAY URL** field of the
