@@ -81,9 +81,13 @@ Use this when `onrender.com` is blocked by the network filter too.
 
 1. Sign in at <https://railway.com> with GitHub, choose the **Free** plan.
 2. **New Project → Deploy from GitHub repo → `timmywwe13-hub/rng-zombie-survivors`** → Deploy Now.
-3. Open the service → **Settings → Source → Root Directory** = `relay` (it picks up `relay/railway.toml`: `npm install --omit=dev`, `node server.js`, health `/health`).
-4. **Settings → Networking → Generate Domain** → you get e.g. `rng-coop-relay-production.up.railway.app`.
-5. Use `wss://<that host>` as the RELAY URL in the game (or `?relay=wss://<that host>`).
+   Railway finds the `Dockerfile` at the repo root (builds `relay/server.js` on
+   `node:20-alpine`) and starts it with `node server.js`. No settings needed.
+3. **Settings → Networking → Generate Domain** → you get e.g. `rng-coop-relay-production.up.railway.app`.
+4. Use `wss://<that host>` as the RELAY URL in the game (or `?relay=wss://<that host>`).
+
+(Alternative: set **Settings → Source → Root Directory** to `relay`; that
+directory has its own `Dockerfile` and `railway.toml`.)
 
 ### Deno Deploy (`*.deno.dev` host, no npm)
 
