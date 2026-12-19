@@ -81,6 +81,11 @@ var _poll_closed := false
 var _poll_send_failures := 0
 var _poll_recv_failures := 0
 var _poll_next_ms := 0
+var _poll_last_err := ""
+var _poll_rx_upgrade := true
+var _poll_joined_ms := 0
+var _poll_send_next_ms := 0
+var _poll_recv_started_ms := 0
 
 # --- Lobby state ------------------------------------------------------------
 var lobby_members: Dictionary = {}   # id -> {id, name, meta, pact, ready, level, ping_ms, last_seen_ms}
@@ -474,6 +479,9 @@ func _start_poll_transport() -> void:
 	_poll_closed = false
 	_poll_send_failures = 0
 	_poll_recv_failures = 0
+	_poll_last_err = ""
+	_poll_rx_upgrade = true
+	_poll_joined_ms = 0
 	_poll_next_ms = 0
 	_joined = false
 	connecting = true
@@ -496,19 +504,50 @@ func _poll_transport_poll() -> void:
 	var now := Time.get_ticks_msec()
 	if not _poll_recv_busy and now >= _poll_next_ms:
 		_start_poll_recv()
-	if not _poll_send_busy and not _poll_outbox.is_empty():
+	# Sends are gated separately from recv retries so a failing recv poll
+	# never stalls the join request or gameplay frames.
+	if not _poll_send_busy and not _poll_outbox.is_empty() and now >= _poll_send_next_ms:
 		_start_poll_send()
+	# Safety net: the long-poll response can be slow to wake on free hosts.
+	# If we are still waiting for it well after it should have returned,
+	# abandon it so a new poll can go out.
+	if _poll_recv_busy and now - _poll_recv_started_ms > 33000:
+		_poll_recv_http.cancel_request()
+		_poll_recv_busy = false
+		_poll_recv_failures += 1
+		_poll_next_ms = now + 100
+		_poll_note_failure("recv stale", -1)
+		return
+	if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
+		_handle_connect_fail(_poll_fail_message(), false)
+
+func _poll_fail_message() -> String:
+	return "Connection failed (HTTPS %s)." % (_poll_last_err if not _poll_last_err.is_empty() else "error")
+
+func _poll_note_failure(what: String, code: int, result: int = 0) -> void:
+	if code > 0:
+		_poll_last_err = "%s HTTP %d" % [what, code]
+	elif result != 0:
+		_poll_last_err = "%s result %d" % [what, result]
+	else:
+		_poll_last_err = "%s no response" % what
 
 func _start_poll_recv() -> void:
 	_poll_recv_busy = true
-	var url := "%s/poll/recv?c=%s&b=%s&wait=15000" % [_poll_http_base(), _poll_id, _poll_token]
+	_poll_recv_started_ms = Time.get_ticks_msec()
+	# While messages are flowing use a short long-poll (a message that arrives
+	# right after a poll returns waits at most this long); when things are
+	# quiet use a longer one to save requests. If the network holds polls open
+	# for a long time (buffering proxies), the successful shorter poll that
+	# follows upgrades the wait back up.
+	var wait_ms := 13000 if _poll_rx_upgrade else 3000
+	var url := "%s/poll/recv?c=%s&b=%s&wait=%d" % [_poll_http_base(), _poll_id, _poll_token, wait_ms]
 	var err := _poll_recv_http.request(url, PackedStringArray(), HTTPClient.METHOD_GET)
 	if err != OK:
 		_poll_recv_busy = false
 		_poll_recv_failures += 1
-		_poll_next_ms = Time.get_ticks_msec() + 600
-		if not connected and _poll_recv_failures >= 3:
-			_handle_connect_fail("Connection failed.", false)
+		_poll_next_ms = Time.get_ticks_msec() + 500
+		_poll_note_failure("recv", -2, err)
 
 func _on_poll_recv_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_poll_recv_busy = false
@@ -516,10 +555,13 @@ func _on_poll_recv_done(result: int, response_code: int, _headers: PackedStringA
 		return
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_poll_recv_failures += 1
-		_poll_next_ms = Time.get_ticks_msec() + 600
-		if not connected and _poll_recv_failures >= 3:
-			_handle_connect_fail("Connection failed.", false)
+		_poll_next_ms = Time.get_ticks_msec() + 500
+		_poll_note_failure("recv", response_code, result)
+		if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
+			_handle_connect_fail(_poll_fail_message(), false)
 		return
+	if _poll_rx_upgrade and Time.get_ticks_msec() - _poll_recv_started_ms < 9000:
+		_poll_rx_upgrade = false
 	_poll_recv_failures = 0
 	var data = JSON.parse_string(body.get_string_from_utf8())
 	if not (data is Dictionary):
@@ -535,6 +577,7 @@ func _on_poll_recv_done(result: int, response_code: int, _headers: PackedStringA
 				_handle_phoenix(m)
 
 func _start_poll_send() -> void:
+	_poll_send_next_ms = Time.get_ticks_msec() + 250
 	var batch: Array = []
 	var total := 0
 	while not _poll_outbox.is_empty() and batch.size() < 40:
@@ -551,6 +594,7 @@ func _start_poll_send() -> void:
 	if err != OK:
 		_poll_send_busy = false
 		_poll_send_failures += 1
+		_poll_note_failure("send", -2)
 		_requeue_poll_batch(batch)
 
 func _requeue_poll_batch(batch: Array) -> void:
@@ -567,9 +611,9 @@ func _on_poll_send_done(result: int, response_code: int, _headers: PackedStringA
 		return
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_poll_send_failures += 1
-		_poll_next_ms = Time.get_ticks_msec() + 500
-		if not connected and _poll_send_failures >= 3:
-			_handle_connect_fail("Connection failed.", false)
+		_poll_note_failure("send", response_code, result)
+		if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
+			_handle_connect_fail(_poll_fail_message(), false)
 		return
 	_poll_send_failures = 0
 	var data = JSON.parse_string(body.get_string_from_utf8())
