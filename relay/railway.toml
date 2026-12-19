@@ -1,0 +1,14 @@
+# Railway config for the co-op relay. In Railway: New Project -> Deploy from
+# GitHub -> timmywwe13-hub/rng-zombie-survivors, then open the service ->
+# Settings -> Source -> Root Directory = relay, and Settings -> Networking ->
+# Generate Domain. The domain it gives (e.g. rng-coop-relay-production.up.railway.app)
+# is the relay address for the game: wss://<that host>.
+[build]
+builder = "NIXPACKS"
+buildCommand = "npm install --omit=dev"
+
+[deploy]
+startCommand = "node server.js"
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
