@@ -164,6 +164,10 @@ var _coop_snap_tick := 0
 var _coop_last_snap_ms := 0
 var _coop_left_handled := false
 var _coop_over_sent := false
+var _coop_link_down := false
+var _coop_link_left := 0
+var _coop_pos_hist: Array = []   # guest: own positions {t, p} for lag-aware reconcile
+var _coop_pos_hist_ms := 0
 var _guest_target_clock := 0.0
 
 func _ready() -> void:
@@ -394,6 +398,8 @@ func _coop_host_setup() -> void:
 	Net.lobby_changed.connect(_on_coop_lobby_changed)
 	Net.error_occurred.connect(_on_coop_net_error)
 	Net.host_left.connect(_on_coop_connection_lost)
+	Net.link_changed.connect(_on_coop_link_changed)
+	Net.link_warning.connect(_on_coop_link_warning)
 	if guest_id > 0:
 		# Make sure the HUD knows a teammate exists right away.
 		GameState.stats_changed.emit()
@@ -416,6 +422,8 @@ func _coop_player_blob(players_blob, id: int) -> Dictionary:
 ## host's snapshot when it disagrees; everything else is fed from snapshots.
 func _coop_guest_setup() -> void:
 	_coop_ready = true
+	_coop_pos_hist.clear()
+	_coop_pos_hist_ms = 0
 	var start: Dictionary = Net._last_start
 	var players_blob = start.get("players", {})
 	var my_blob := _coop_player_blob(players_blob, GameState.local_id)
@@ -444,6 +452,8 @@ func _coop_guest_setup() -> void:
 	Net.run_over_received.connect(_on_net_run_over)
 	Net.host_left.connect(_on_coop_connection_lost)
 	Net.error_occurred.connect(_on_coop_net_error)
+	Net.link_changed.connect(_on_coop_link_changed)
+	Net.link_warning.connect(_on_coop_link_warning)
 	# Guest world: nothing to simulate. Hazards/arena visuals still render the
 	# biome so the arena looks right; the hazard field will not spawn or hurt.
 	if hazards != null:
@@ -520,7 +530,10 @@ func _coop_host_process(delta: float) -> void:
 		if p.disconnected:
 			continue
 		var inp: Dictionary = _guest_input.get(id2, {})
-		var dir := Vector2(float(inp.get("dx", 0.0)), float(inp.get("dy", 0.0)))
+		# The partner's link went quiet (its own reconnect in progress): hold
+		# its survivor still instead of walking it with the last input sent.
+		var link_quiet := Net._last_guest_msg_ms > 0 and Time.get_ticks_msec() - Net._last_guest_msg_ms > 2500
+		var dir := Vector2.ZERO if link_quiet else Vector2(float(inp.get("dx", 0.0)), float(inp.get("dy", 0.0)))
 		var speed := float(p.stats.get("move_speed", Balance.BASE_STATS.move_speed))
 		body.host_move(dir, speed, delta)
 		var ang := float(inp.get("a", body.heading))
@@ -686,9 +699,62 @@ func _on_guest_action(action: String, data: Dictionary) -> void:
 func _on_coop_lobby_changed() -> void:
 	if not _coop_host:
 		return
-	if Net.guest_id == 0 and not _coop_left_handled:
-		_coop_left_handled = true
-		_coop_on_partner_left()
+	if Net.guest_id == 0:
+		if not _coop_left_handled:
+			_coop_left_handled = true
+			_coop_on_partner_left()
+	elif _coop_left_handled or _coop_partner_flagged():
+		# The partner's link came back: the survivor is simulated again.
+		_coop_left_handled = false
+		for id2 in remote_bodies.keys():
+			var p = GameState.player(id2)
+			if p != null:
+				p.disconnected = false
+		_coop_banner("PARTNER RECONNECTED", Color("#7ee787"))
+		GameState.stats_changed.emit()
+
+
+func _coop_partner_flagged() -> bool:
+	for id2 in remote_bodies.keys():
+		var p = GameState.player(id2)
+		if p != null and p.disconnected:
+			return true
+	return false
+
+
+## Net's link to the relay went down (false) or came back (true) mid-run.
+## The run stays alive for a grace window; the HUD shows a banner instead of
+## ending the round.
+func _on_coop_link_changed(ok: bool) -> void:
+	if not _coop_ready:
+		return
+	_coop_link_down = not ok
+	if ok:
+		_coop_refresh_link_banner()
+		_coop_banner("CONNECTION RESTORED", Color("#7ee787"))
+	else:
+		_coop_link_left = 0
+		_coop_refresh_link_banner()
+
+
+func _on_coop_link_warning(seconds_left: int) -> void:
+	if not _coop_ready:
+		return
+	_coop_link_left = seconds_left
+	_coop_refresh_link_banner()
+
+
+## Persistent strip under the wave banner while the co-op link is being
+## restored (the run keeps going; nothing ends until the grace runs out).
+func _coop_refresh_link_banner() -> void:
+	if hud == null or not hud.has_method("set_link_banner"):
+		return
+	if not _coop_link_down:
+		hud.set_link_banner("")
+	elif _coop_link_left > 0:
+		hud.set_link_banner("RECONNECTING... %ds" % _coop_link_left, Color("#ffa94d"))
+	else:
+		hud.set_link_banner("RECONNECTING...", Color("#ffa94d"))
 
 
 ## Partner lost (socket dropped, left the room, closed the tab).
@@ -736,7 +802,9 @@ func _on_coop_net_error(text: String) -> void:
 			return
 		_coop_left_handled = true
 		_coop_on_partner_left()
-	elif _coop_guest and not Net.connected:
+	elif _coop_guest and not Net.connected and not Net.in_run:
+		# Only a link that never came back (grace expired) ends the run; a
+		# transient drop is reported through link_changed instead.
 		_on_coop_connection_lost()
 
 
@@ -877,8 +945,39 @@ func _coop_guest_process(delta: float) -> void:
 		_guest_target_clock -= delta
 	if not death_open:
 		Net.guest_tick(Time.get_ticks_msec(), player, player.aim_angle, player.downed, is_dead)
+		_coop_record_pos()
 	if _start_timer > 0.0:
 		_start_timer -= delta
+
+
+## Guest: remember where we were over the last couple of seconds so the host's
+## snapshot can be compared with where we actually were when it was built
+## (~one RTT ago) instead of dragging us back toward a stale position.
+func _coop_record_pos() -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var now := Time.get_ticks_msec()
+	if now - _coop_pos_hist_ms < 40:
+		return
+	_coop_pos_hist_ms = now
+	_coop_pos_hist.append({"t": now, "p": player.global_position})
+	while _coop_pos_hist.size() > 64:
+		_coop_pos_hist.pop_front()
+	while _coop_pos_hist.size() > 0 and now - int(_coop_pos_hist[0].get("t", 0)) > 2600:
+		_coop_pos_hist.pop_front()
+
+
+func _coop_hist_pos_at(want_t: int) -> Vector2:
+	var best_p := Vector2.ZERO
+	var best_dt := 999999
+	for h in _coop_pos_hist:
+		var dt := absi(int(h.get("t", 0)) - want_t)
+		if dt < best_dt:
+			best_dt = dt
+			best_p = h.get("p", Vector2.ZERO)
+	if best_dt > 400:
+		return Vector2.ZERO
+	return best_p
 
 
 ## Guest: pick the nearest mirror zombie as the local gun's visual target so
@@ -964,11 +1063,27 @@ func _on_net_snapshot(snap: Dictionary) -> void:
 		var rpos := Vector2(float(rec_d.get("x", 0.0)), float(rec_d.get("y", 0.0)))
 		var raim := float(int(rec_d.get("aim", 0))) / 100.0 * TAU
 		if id2 == GameState.local_id:
-			# Local survivor: soft-reconcile toward the host's position when far
-			# away (packet loss), otherwise keep the responsive local movement.
-			var err := player.global_position.distance_to(rpos)
-			if err > 120.0:
-				player.global_position = player.global_position.lerp(rpos, 0.35)
+			# Local survivor: the host's snapshot shows us where we were about
+			# one round trip ago, so compare it with our own position from
+			# then. Only a real disagreement (wall, knockback, desync) moves
+			# us, and by the correction vector - a slow connection no longer
+			# drags the guest backwards every snapshot.
+			var rtt := float(Net._guest_ping_ms)
+			var corr := Vector2.ZERO
+			var have_corr := false
+			if rtt > 0.0 and _coop_pos_hist.size() > 0:
+				var then_p := _coop_hist_pos_at(Time.get_ticks_msec() - int(clampf(rtt, 40.0, 1500.0)))
+				if then_p != Vector2.ZERO:
+					var derr := then_p.distance_to(rpos)
+					if derr > 110.0:
+						corr = (rpos - then_p) * 0.25
+						have_corr = true
+			if have_corr:
+				player.global_position += corr
+			else:
+				var err := player.global_position.distance_to(rpos)
+				if err > 140.0:
+					player.global_position = player.global_position.lerp(rpos, 0.3)
 			var was_down: bool = player.downed
 			var was_dead_local := is_dead
 			player.downed = is_down or is_out
@@ -1081,7 +1196,13 @@ func _on_net_event(kind: String, data: Dictionary) -> void:
 			fx.burst(player.global_position, Color("#7ee787"), 10, 180.0)
 			AudioManager.play("levelup")
 		"left":
-			_coop_on_partner_left()
+			# The host's silence watchdog let go of us: its snapshots stop, our
+			# own link-silence probe reconnects and the host accepts the rejoin
+			# mid-run. Do not mark the host as gone or end the run here.
+			if _coop_link_down:
+				_coop_refresh_link_banner()
+			else:
+				_coop_banner("RECONNECTING...", Color("#ffa94d"))
 
 
 ## GUEST: the host rolled three cards for this guest's level-up.

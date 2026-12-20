@@ -20,6 +20,10 @@ var wave_banner_color := Color.WHITE
 var wave_banner_time := 0.0
 var wave_banner_max := 1.0
 var wave_banner_big := true
+# Persistent "reconnecting" strip owned by the co-op link state (not the
+# timed wave banner): stays up for as long as the link is being restored.
+var link_banner := ""
+var link_banner_color := Color("#ffa94d")
 var toasts: Array = []
 var upgrade_flash := 0.0
 var damage_flash := 0.0
@@ -115,7 +119,7 @@ func _process(delta: float) -> void:
 	# banner/toast is fading, or as a once-in-a-while safety net.
 	var sig := _signature()
 	_idle_clock += delta
-	var animating := wave_banner_time > 0.0 or upgrade_flash > 0.0 or damage_flash > 0.0 or not toasts.is_empty()
+	var animating := wave_banner_time > 0.0 or upgrade_flash > 0.0 or damage_flash > 0.0 or not toasts.is_empty() or not link_banner.is_empty()
 	if sig != _last_sig or animating or _idle_clock >= 0.5:
 		_last_sig = sig
 		_idle_clock = 0.0
@@ -275,6 +279,15 @@ func on_speed_changed(speed: float) -> void:
 	speed_value = speed
 	if _speed_btn != null:
 		_speed_btn.text = "%sx" % String.num(speed, 0)
+
+## Set ("RECONNECTING... 18s") or clear ("") the persistent link strip.
+func set_link_banner(text: String, color: Color = Color("#ffa94d")) -> void:
+	link_banner = text
+	link_banner_color = color
+	if is_inside_tree() and not text.is_empty():
+		set_process(true)
+	queue_redraw()
+
 
 func show_banner(text: String, color: Color, big: bool = true) -> void:
 	if not GameState.flourishes_enabled():
@@ -437,6 +450,16 @@ func _draw() -> void:
 		draw_rect(Rect2(box.position.x + 16, box.position.y + 12, 3, 28), Color(wave_banner_color.r, wave_banner_color.g, wave_banner_color.b, fade))
 		draw_rect(Rect2(box.end.x - 19, box.position.y + 12, 3, 28), Color(wave_banner_color.r, wave_banner_color.g, wave_banner_color.b, fade))
 		UiKit.draw_text_center(self, wave_banner, Vector2(cx, y + 2), fsize, Color(wave_banner_color.r, wave_banner_color.g, wave_banner_color.b, fade))
+	if not link_banner.is_empty():
+		var lf := 0.78 + 0.22 * sin(t * 5.0)
+		var ly: float = m.banner_y + (58.0 if wave_banner_time > 0.0 else 0.0)
+		var lw := minf(460.0, vp.x - 40.0)
+		var lbox := Rect2(cx - lw * 0.5, ly - 22, lw, 40)
+		var lc := link_banner_color
+		UiKit.draw_panel(self, lbox, Color(0.02, 0.03, 0.045, 0.88), Color(lc.r, lc.g, lc.b, 0.55 * lf), 9, 1)
+		draw_rect(Rect2(lbox.position.x + 14, lbox.position.y + 9, 3, 22), Color(lc.r, lc.g, lc.b, lf))
+		draw_rect(Rect2(lbox.end.x - 17, lbox.position.y + 9, 3, 22), Color(lc.r, lc.g, lc.b, lf))
+		UiKit.draw_text_center(self, link_banner, Vector2(cx, ly), int(18 * k), Color(lc.r, lc.g, lc.b, lf))
 	# ------------------------------------------------------------------ toasts
 	var ty: float = m.toast_y
 	for item in toasts:

@@ -89,6 +89,8 @@ $tests = [ordered]@{
   'coop'         = @('--coop-suite')
   # Same gate through the local relay (relay/server.js), the school-filter path.
   'coop_relay'   = @('--coop-suite')
+  # Two-process gate through a slow / stalling proxy (school-network lag profile).
+  'coop_lag'     = @('--coop-suite')
 }
 if ($All -ne 'no' -or $Long -ne 'no') {
   $tests['simlong'] = @('--simlong', '--seed', '7')
@@ -115,9 +117,9 @@ try {
     $err = Join-Path $root ("tests/suite_{0}.err.txt" -f $name)
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $exitCode = 0
-    if ($name -eq 'coop' -or $name -eq 'coop_relay') {
+    if ($name -eq 'coop' -or $name -eq 'coop_relay' -or $name -eq 'coop_lag') {
       # Two-process online gate: run the ps1, capture its output as the log.
-      $script = if ($name -eq 'coop_relay') { 'coop_relay_gate.ps1' } else { 'coop_gate.ps1' }
+      $script = if ($name -eq 'coop_relay') { 'coop_relay_gate.ps1' } elseif ($name -eq 'coop_lag') { 'coop_lag_gate.ps1' } else { 'coop_gate.ps1' }
       $p = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot $script)) -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -PassThru
       if (-not $p.WaitForExit(240000)) { $p.Kill(); $rows += [pscustomobject]@{ Test = $name; Verdict = 'TIMEOUT'; Exit = -1; Secs = 240; Last = 'killed after 4 min' }; continue }
       $exitCode = $p.ExitCode

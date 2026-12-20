@@ -2121,12 +2121,12 @@ func _coop_gate() -> void:
 		else:
 			print("COOP_GATE_HOST_SPEED_FAIL cycled=%s saw3=%s speed=%.1f" % [str(host_cycled), str(host_saw_3), float(game.current_speed)])
 	else:
-		print("COOP_GATE_GUEST snaps=%d wave=%d kills=%d mirror_max=%d party=%d local_lvl=%d local_hp=%s drafts=%d picks=%d cards=%d upgrades=%d ping=%s speed=%.1f" % [
+		print("COOP_GATE_GUEST snaps=%d wave=%d kills=%d mirror_max=%d party=%d local_lvl=%d local_hp=%s drafts=%d picks=%d cards=%d upgrades=%d ping=%s speed=%.1f in_run=%s death=%s link_lost=%s" % [
 			Net.snapshot_count, game.wave, int(GameState.run.get("kills", 0)), max_mirror, GameState.player_ids().size(),
 			int(GameState.run.get("level", 1)), str(GameState.run.get("hp", -1.0)), guest_drafts, guest_picks, guest_cards,
 			GameState.run_upgrades.size(),
 			str(int(GameState.run.get("ping_ms", GameState.player(1).ping_ms if GameState.player(1) != null else -1.0))),
-			float(game.current_speed)])
+			float(game.current_speed), str(Net.in_run), str(game.death_open), str(Net._run_link_lost)])
 		if Net.snapshot_count > 10 and guest_saw_2 and guest_saw_3:
 			print("COOP_GATE_GUEST_OK")
 		else:

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#070a08">
-<title>RNG Zombie Survivors — v2.3.0, two-player co-op &amp; online ladder</title>
+<title>RNG Zombie Survivors — v2.3.1, two-player co-op &amp; online ladder</title>
 <meta name="description" content="A top-down survival roguelite where every level-up is a gamble. Patch 2.3 is live: two-player Party Co-op on a doubled arena, a global online ladder with cloud saves, a 140-node skill tree and Winterfest. Free in your browser.">
-<meta property="og:title" content="RNG Zombie Survivors — v2.3.0, two-player co-op &amp; online ladder">
+<meta property="og:title" content="RNG Zombie Survivors — v2.3.1, two-player co-op &amp; online ladder">
 <meta property="og:description" content="Patch 2.3 is live: Party Co-op with a friend over a 5-letter room code, a global Daily &amp; All-Time Descent ladder, and a 2x arena built for two. Draft wild upgrades and outlast the horde — free in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="media/hero.webp">
@@ -53,7 +53,7 @@
   <div class="garland" id="garland" aria-hidden="true"><svg viewBox="0 0 100 44" preserveAspectRatio="none"><path d="M0 2 Q50 40 100 2" vector-effect="non-scaling-stroke"/></svg></div>
   <div class="hero-in">
     <div class="hero-copy">
-      <p class="badge"><span class="pulse"></span>v2.3.0 · Party Co-op &amp; Online Ladder · free in browser</p>
+      <p class="badge"><span class="pulse"></span>v2.3.1 · Party Co-op &amp; Online Ladder · free in browser</p>
       <h1>One run.<br><span class="accent-word">Infinite</span><br>rolls.</h1>
       <p class="hero-sub">Move to dodge. The gun aims itself. Every level-up hands you three random cards and dares you to commit — then the horde gets faster, meaner and a lot more numerous. Now bring a friend: Party Co-op puts two survivors in one doubled arena.</p>
       <div class="hero-cta">
@@ -166,15 +166,16 @@
 <section class="section patch" id="patch">
   <div class="sec-head">
     <p class="eyebrow gold"><span>03</span> New in this build</p>
-    <h2>Patch <span class="ver-num">2.3.0</span><br>Party Co-op.</h2>
-    <p class="sec-lead">Two survivors, one arena. Party Co-op puts a friend in your run over a five-letter room code, doubles the arena to fit you both, and adds an optional global ladder with cloud saves. Every solo build, card and boss is untouched.</p>
+    <h2>Patch <span class="ver-num">2.3.1</span><br>Party Co-op.</h2>
+    <p class="sec-lead">Two survivors, one arena. Party Co-op puts a friend in your run over a five-letter room code, doubles the arena to fit you both, and adds an optional global ladder with cloud saves. 2.3.1 hardens the co-op link: the guest reconnects through lag spikes instead of losing the round, and slow connections steer far more smoothly.</p>
   </div>
 
   <div class="patch-shell">
     <div class="patch-side">
-      <div class="now"><span>Current</span><b>2.3.0</b></div>
+      <div class="now"><span>Current</span><b>2.3.1</b></div>
       <ol class="rail">
-        <li class="on"><b>2.3.0</b><span>Party Co-op — two players, one arena, relay for school filters, low-latency link</span></li>
+        <li class="on"><b>2.3.1</b><span>Guest link fix — reconnect mid-run instead of ending the round, smoother guest movement</span></li>
+        <li><b>2.3.0</b><span>Party Co-op — two players, one arena, relay for school filters, low-latency link</span></li>
         <li><b>Online</b><span>Online Ladder — global Daily &amp; Descent boards, cloud save, live presence</span></li>
         <li><b>2.1.0</b><span>Deep Constellation — Chaos &amp; Descent branches, bulk buy, 140 nodes</span></li>
         <li><b>2.0.0</b><span>Living Game — save export/import, Challenge Codes, Daily Archive</span></li>
@@ -184,6 +185,16 @@
     </div>
 
     <div class="patch-body">
+      <div class="patch-group">
+        <h4><i class="dot gold"></i>2.3.1 — Guest link fix</h4>
+        <div class="fixes">
+          <article class="fix"><h5>Reconnect instead of ending the round</h5><p>A lag spike on the guest's side could cut its relay link and end the run on its screen while the host played on. Now a dropped link shows a <b>RECONNECTING…</b> strip with a countdown and the run keeps going: the guest's client rejoins the room on its own, the host accepts it back mid-run, and the round continues. The run only ends if the link cannot be restored within 20 seconds.</p></article>
+          <article class="fix"><h5>Host keeps the partner's seat</h5><p>The host no longer drops the partner after a few seconds of silence. Time spent reconnecting does not count, the partner's survivor is held still instead of walking off, and a rejoin restores the same survivor, level and build with a <b>PARTNER RECONNECTED</b> notice.</p></article>
+          <article class="fix"><h5>Fewer false disconnects on school proxies</h5><p>Timed-out or superseded HTTPS requests are retried instead of being counted as a failed connection, the room's join reply no longer waits for the next outgoing frame, and an idle long-poll stays parked on the receive line. If the configured relay stops answering during a reconnect, the game switches to the other public relay for the rest of the grace window.</p></article>
+          <article class="fix"><h5>Smoother guest movement at high ping</h5><p>The guest's position is reconciled against where it actually was when the host built the snapshot (about one ping ago) rather than being dragged back toward a stale spot, so slow connections feel far less rubber-bandy. The party HUD still shows the live ping for both players.</p></article>
+        </div>
+      </div>
+
       <div class="patch-group">
         <h4><i class="dot ice"></i>Party Co-op — two survivors, one arena</h4>
         <div class="fixes">
@@ -203,7 +214,7 @@
           <article class="fix"><h5>Automatic HTTPS fallback</h5><p>If a filter refuses every WebSocket, the game falls back by itself to the relay's HTTPS transport — same relay URL, nothing to set. The status stays CONNECTING VIA RELAY, then CONNECTED VIA RELAY.</p></article>
           <article class="fix"><h5>Low ping</h5><p>Up to six parallel requests keep the queue small even through a slow (~300 ms) school proxy; incoming frames ride back on every response and an idle long-poll holds the line open. The party HUD shows the measured link ping.</p></article>
           <article class="fix"><h5>Lowest ping: same relay</h5><p>When both players use the same relay instance — both paste <code>wss://rng-coop-relay-production.up.railway.app</code> (or the Render backup <code>wss://rng-coop-relay.onrender.com</code>) into RELAY URL — the relay shortcuts frames straight between you and skips Supabase entirely. Players on different relays still connect through Supabase as before.</p></article>
-          <article class="fix"><h5>Backup relay</h5><p>Two public relays are deployed from <code>relay/server.js</code>: the Railway build above, with the Render build as a backup. If one is unreachable, try the other in the RELAY URL field.</p></article>
+          <article class="fix"><h5>Backup relay</h5><p>Two public relays are deployed from <code>relay/server.js</code>: the Railway build above, with the Render build as a backup. If one is unreachable, try the other in the RELAY URL field; during a mid-run reconnect the game also switches to the other relay by itself.</p></article>
           <article class="fix"><h5>No relay needed at home</h5><p>On an open network, leave RELAY URL blank and co-op connects directly over Supabase Realtime — the same project and publishable key as the ladder, no accounts and no new tables.</p></article>
         </div>
       </div>
@@ -219,7 +230,7 @@
 
       <div class="patch-foot">
         <span>Also in v2.0 — Living Game: checksummed save export/import, Challenge Codes to share a run, a 90-day Daily Archive and local records. Still in The Descent: four Acts × 10 waves · three-route Gates · 10 Contracts · 10 Threats · Boons · date-seeded Daily · Last Stand</span>
-        <a class="btn btn-ghost btn-sm" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.3.0 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+        <a class="btn btn-ghost btn-sm" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.3.1 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
       </div>
     </div>
   </div>
@@ -274,7 +285,7 @@
 <!-- ============ SCREENS ============ -->
 <section class="section" id="screens">
   <div class="sec-head sec-row">
-    <div><p class="eyebrow"><span>05</span> Field recordings</p><h2>Shot in-game.</h2></div>
+    <div><p class="eyebrow"><span>06</span> Field recordings</p><h2>Shot in-game.</h2></div>
     <p class="sec-lead">Real captures from shipped builds — click any frame to blow it up.</p>
   </div>
   <div class="bento">
@@ -292,7 +303,7 @@
 <!-- ============ TIMELINE ============ -->
 <section class="section" id="run">
   <div class="sec-head">
-    <p class="eyebrow"><span>06</span> Anatomy of a run</p>
+    <p class="eyebrow"><span>07</span> Anatomy of a run</p>
     <h2>Forty waves,<br>four acts.</h2>
     <p class="sec-lead">Kill quotas climb, spawn timers shrink, and something new walks in almost every wave. Hover the track to read what happens when.</p>
   </div>
@@ -309,7 +320,7 @@
 <!-- ============ BESTIARY ============ -->
 <section class="section" id="bestiary">
   <div class="sec-head sec-row">
-    <div><p class="eyebrow"><span>07</span> Know the threats</p><h2>Bestiary.</h2></div>
+    <div><p class="eyebrow"><span>08</span> Know the threats</p><h2>Bestiary.</h2></div>
     <div class="filters" role="tablist" aria-label="Filter enemies">
       <button class="filter is-on" data-filter="all" role="tab" aria-selected="true">All</button>
       <button class="filter" data-filter="melee" role="tab" aria-selected="false">Melee</button>
@@ -338,7 +349,7 @@
 <!-- ============ BIOMES ============ -->
 <section class="section" id="biomes">
   <div class="sec-head">
-    <p class="eyebrow"><span>08</span> Arenas</p>
+    <p class="eyebrow"><span>09</span> Arenas</p>
     <h2>One roll decides<br>where you fight.</h2>
     <p class="sec-lead">The biome is chosen at the start of a run and never changes. Learn the vents and the arena stops being a second enemy.</p>
   </div>
@@ -352,7 +363,7 @@
 <!-- ============ PROGRESSION ============ -->
 <section class="section" id="progression">
   <div class="sec-head">
-    <p class="eyebrow"><span>09</span> Between runs</p>
+    <p class="eyebrow"><span>10</span> Between runs</p>
     <h2>Losing is<br>the economy.</h2>
     <p class="sec-lead">Death pays out. Souls buy permanent power, the tree is the season, and Rebirth is the account that remembers it.</p>
   </div>
@@ -391,7 +402,7 @@
 <section class="section fest" id="winterfest">
   <div class="fest-in">
     <div class="fest-copy">
-      <p class="eyebrow gold"><span>10</span> Seasonal event</p>
+      <p class="eyebrow gold"><span>11</span> Seasonal event</p>
       <h2 class="fest-title">Winterfest.</h2>
       <p class="fest-live"><span class="pulse"></span><b id="festState">Checking the calendar…</b><span id="festDays"></span></p>
       <p>A date-gated event that runs <b>December 1 → January 6</b> every year. Frostfall Village joins the biome pool, Krampus and the Frost Monarch take the first two boss slots, and six holiday cards enter the draft. Collect three unique event cards for a one-time +120 Souls.</p>
@@ -405,7 +416,7 @@
 <!-- ============ CONTROLS ============ -->
 <section class="section" id="controls">
   <div class="sec-head">
-    <p class="eyebrow"><span>11</span> Controls</p>
+    <p class="eyebrow"><span>12</span> Controls</p>
     <h2>Three keys<br>and a thumbstick.</h2>
   </div>
   <div class="ctrl-wrap">
@@ -433,7 +444,7 @@
 <!-- ============ FAQ ============ -->
 <section class="section" id="faq">
   <div class="sec-head">
-    <p class="eyebrow"><span>12</span> Before you drop in</p>
+    <p class="eyebrow"><span>13</span> Before you drop in</p>
     <h2>Questions<br>people actually ask.</h2>
   </div>
   <div class="faq" id="faq-list">
@@ -443,6 +454,7 @@
     <details><summary>How do I play co-op with a friend?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Both players open the <b>PARTY CO-OP</b> card on the PLAY page. One presses <b>HOST A ROOM</b> and reads out the 5-character code; the other types it, presses <b>JOIN ROOM</b> and <b>READY UP</b>; the host presses <b>START RUN</b>. On a school or work network that blocks <code>*.supabase.co</code>, first paste the same relay address into <b>RELAY URL</b> on both machines: <code>wss://rng-coop-relay-production.up.railway.app</code>. See the <a href="#coop">co-op section</a> for details.</p></div></details>
     <details><summary>How does the online leaderboard work?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Open the <b>ONLINE LADDER</b> card on the PLAY page. Pick a survivor name, and your finished runs are submitted automatically to two boards: <b>Today's Daily</b> and <b>All-Time Descent</b>. Only your best score per board is kept and furthest progress ranks first. The same panel can back up your save to the cloud and restore it on another device.</p></div></details>
     <details><summary>Why is co-op ping high at school?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>School filters usually block WebSockets entirely, so co-op falls back to HTTPS messages through the relay — and every request through a school proxy costs around 300 ms. Making both players use the <b>same relay</b> skips the Supabase hop; the actual ping is shown in the party HUD on each machine.</p></div></details>
+    <details><summary>My partner froze for a few seconds — did they get kicked?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>No. Since 2.3.1 a silent link shows <b>RECONNECTING…</b> on screen while both sides keep the run alive. The disconnected player's client rejoins the room automatically (up to 20 seconds) and the host accepts the same survivor back, so neither side loses the round to a lag spike. Only a link that stays down for the whole grace window ends the run.</p></div></details>
     <details><summary>What's the best first build?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Take damage and fire rate early — <b>Hollow Points</b> and <b>Hair Trigger</b> carry wave 1-10 better than anything clever. Then grab <b>Thick Blood</b> or <b>Scrap Plate</b> before the first boss. Synergies and evolutions come from committing to a direction, not from hoarding options.</p></div></details>
     <details><summary>Why do I keep dying at the same wave?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Almost always positioning. Backpedal instead of turning, never corner yourself against a wall, and kill <b>Shriekers</b> first — their haste aura and runner calls are what turn a manageable pack into a wall of bodies.</p></div></details>
     <details><summary>Does the Golden Zombie matter?<i aria-hidden="true">+</i></summary><div class="faq-body"><p>Yes. It's a 0.5% spawn roll, flees for 7 seconds, and pays a guaranteed Soul plus +150 Souls in the results. Chasing one is usually worth the risk — getting cornered by the horde while chasing one is not.</p></div></details>
@@ -458,7 +470,7 @@
       <h2>The horde isn't<br>going to survive itself.</h2>
       <p>Free in your browser. No install, no account, no launcher. Open it and see how far the roll takes you.</p>
       <div class="final-actions">
-        <a class="btn btn-primary btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.3.0 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-primary btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.3.1 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <a class="btn btn-fest btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">❄ Roll into Winterfest</a>
         <a class="mirror" href="https://rng-zombie-survivors.surge.sh/" target="_blank" rel="noopener">mirror build ↗</a>
       </div>
