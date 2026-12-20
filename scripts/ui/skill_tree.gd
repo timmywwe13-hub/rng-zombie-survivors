@@ -262,6 +262,9 @@ func _select_branch(b: String) -> void:
 	if b == branch:
 		return
 	branch = b
+	# Visibility is cached per branch: force a rebuild or the new tab filters
+	# its nodes against the previous branch's visible ids (blank board).
+	_vis_dirty = true
 	keyboard_id = ""
 	keyboard_active = false
 	hovered_id = ""

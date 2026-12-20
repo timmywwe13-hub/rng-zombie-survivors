@@ -2061,6 +2061,11 @@ func _coop_gate() -> void:
 	var guest_drafts := 0
 	var guest_picks := 0
 	var guest_cards := 0
+	var host_cycled := false
+	var host_saw_3 := false
+	var guest_cycled := false
+	var guest_saw_2 := false
+	var guest_saw_3 := false
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() < t_end:
 		if is_instance_valid(game.player):
@@ -2079,8 +2084,21 @@ func _coop_gate() -> void:
 					c._auto_choose()
 					host_picks += 1
 					break
+			# Game speed is host-authoritative: cycle to 2x, expect the guest
+			# to ask for 3x, and confirm the host ends on 3x too.
+			if not host_cycled and Time.get_ticks_msec() - t0 > 4500:
+				host_cycled = true
+				game.cycle_speed()
+			if host_cycled and not host_saw_3 and Time.get_ticks_msec() - t0 > 9500:
+				host_saw_3 = is_equal_approx(float(game.current_speed), 3.0)
 		else:
 			max_mirror = maxi(max_mirror, game._coop_entities.size())
+			if not guest_cycled and Time.get_ticks_msec() - t0 > 6500:
+				guest_cycled = true
+				guest_saw_2 = is_equal_approx(float(game.current_speed), 2.0)
+				game.cycle_speed()
+			if guest_cycled and not guest_saw_3 and Time.get_ticks_msec() - t0 > 11000:
+				guest_saw_3 = is_equal_approx(float(game.current_speed), 3.0)
 			for c in game.overlays.get_children():
 				if c is Control and c.has_method("is_level_up_menu") and not c.done:
 					guest_cards = maxi(guest_cards, c.cards.size())
@@ -2090,22 +2108,29 @@ func _coop_gate() -> void:
 					break
 		await get_tree().process_frame
 	if is_host_role:
-		print("COOP_GATE_HOST wave=%d kills=%d zmax=%d bmax=%d players=%d guest_hp=%s guest_lvl=%d snaps_sent=%d guest_remote_d=%s host_picks=%d guest_upgrades=%d ping=%s" % [
+		print("COOP_GATE_HOST wave=%d kills=%d zmax=%d bmax=%d players=%d guest_hp=%s guest_lvl=%d snaps_sent=%d guest_remote_d=%s host_picks=%d guest_upgrades=%d ping=%s speed=%.1f" % [
 			game.wave, int(GameState.run.get("kills", 0)), max_z, max_bullets, GameState.player_ids().size(),
 			str(GameState.player(2).run.get("hp", -1.0)) if GameState.player(2) != null else "none",
 			int(GameState.player(2).run.get("level", 0)) if GameState.player(2) != null else 0,
 			Net.snapshot_count, str(game.remote_bodies.size()), host_picks,
 			GameState.player(2).upgrades.size() if GameState.player(2) != null else 0,
-			str(int(GameState.player(2).ping_ms)) if GameState.player(2) != null else "none"])
-		print("COOP_GATE_HOST_OK")
+			str(int(GameState.player(2).ping_ms)) if GameState.player(2) != null else "none",
+			float(game.current_speed)])
+		if host_saw_3:
+			print("COOP_GATE_HOST_OK")
+		else:
+			print("COOP_GATE_HOST_SPEED_FAIL cycled=%s saw3=%s speed=%.1f" % [str(host_cycled), str(host_saw_3), float(game.current_speed)])
 	else:
-		print("COOP_GATE_GUEST snaps=%d wave=%d kills=%d mirror_max=%d party=%d local_lvl=%d local_hp=%s drafts=%d picks=%d cards=%d upgrades=%d ping=%s" % [
+		print("COOP_GATE_GUEST snaps=%d wave=%d kills=%d mirror_max=%d party=%d local_lvl=%d local_hp=%s drafts=%d picks=%d cards=%d upgrades=%d ping=%s speed=%.1f" % [
 			Net.snapshot_count, game.wave, int(GameState.run.get("kills", 0)), max_mirror, GameState.player_ids().size(),
 			int(GameState.run.get("level", 1)), str(GameState.run.get("hp", -1.0)), guest_drafts, guest_picks, guest_cards,
 			GameState.run_upgrades.size(),
-			str(int(GameState.run.get("ping_ms", GameState.player(1).ping_ms if GameState.player(1) != null else -1.0)))])
-		if Net.snapshot_count > 10:
+			str(int(GameState.run.get("ping_ms", GameState.player(1).ping_ms if GameState.player(1) != null else -1.0))),
+			float(game.current_speed)])
+		if Net.snapshot_count > 10 and guest_saw_2 and guest_saw_3:
 			print("COOP_GATE_GUEST_OK")
+		else:
+			print("COOP_GATE_GUEST_SPEED_FAIL saw2=%s saw3=%s speed=%.1f" % [str(guest_saw_2), str(guest_saw_3), float(game.current_speed)])
 	Net.leave()
 	await _frames(4)
 	get_tree().quit(0)
@@ -2445,6 +2470,13 @@ func _tree() -> void:
 			fail.append("tree_chaos_nodes_%d" % (bids.get("chaos", []) as Array).size())
 		if (bids.get("descent", []) as Array).size() != 34:
 			fail.append("tree_descent_nodes_%d" % (bids.get("descent", []) as Array).size())
+		# Switching tabs must rebuild the visibility cache: a stale cache
+		# filtered the new branch against the old branch's ids (blank tab).
+		for b in SkillTreeDatabase.BRANCH_ORDER:
+			tree_ui._select_branch(String(b))
+			if (tree_ui._visible_ids() as Array).is_empty():
+				fail.append("tree_tab_blank_%s" % String(b))
+		tree_ui._select_branch("offense")
 		var bm := int(tree_ui.get("bulk_mode"))
 		if bm < 0 or bm > 2:
 			fail.append("tree_bulk_mode_%d" % bm)

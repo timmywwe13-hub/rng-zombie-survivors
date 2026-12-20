@@ -57,18 +57,25 @@ Some filters refuse every WebSocket upgrade, even to allowed hosts (the game's
 switches to the same relay over plain HTTPS:
 
 ```
-POST https://<relay-host>/poll/send?c=<client>&b=<token>   body: ["<frame>", ...]
-GET  https://<relay-host>/poll/recv?c=<client>&b=<token>&wait=15000 -> {"msgs":[...]}
+POST https://<relay-host>/poll/send?c=<client>&b=<token>            body: ["<frame>", ...]
+     -> {"ok":true,"sent":N,"closed":false,"msgs":[...]}
+POST https://<relay-host>/poll/send?c=<client>&b=<token>&wait=2500   body: []
+     -> held until a frame arrives (or 2.5 s), returns {"msgs":[...]}
+GET  https://<relay-host>/poll/recv?c=<client>&b=<token>&wait=<ms>   -> {"msgs":[...]} (legacy)
 ```
 
 The frames are identical to the WebSocket ones (the relay opens the Supabase
-WebSocket on the server side and queues up to 20 s per poll). No setting is
-needed - a failed relay WebSocket triggers the fallback; the status stays
+WebSocket on the server side and queues messages per poll client). Every
+`/poll/send` response piggybacks any frames waiting for this client, so during
+active play both directions ride the same HTTP round trip; with an empty outbox
+the game holds one `wait=` request as a classic long-poll. The game runs up to
+six of these requests in parallel (it keeps the queue of frames small even
+when each request takes ~300 ms through a school proxy). No setting is needed -
+a failed relay WebSocket triggers the fallback; the status stays
 `CONNECTING VIA RELAY...` then `CONNECTED VIA RELAY`. `tests/coop_relay_gate.ps1`
 and the `coop_relay` suite entry run the gate through both transports
 (`BLOCK_WS=1` makes the local relay refuse WebSocket upgrades so the fallback
-is exercised). Expect a little more latency than WebSockets (polling adds up to
-one round trip).
+is exercised).
 
 ## Run it locally (testing)
 

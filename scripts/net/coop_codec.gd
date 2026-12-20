@@ -87,6 +87,7 @@ static func encode_snapshot(snap: Dictionary) -> String:
 		"bi": String(snap.get("biome", "")),
 		"bh": round(float(snap.get("boss_hp", -1.0)) * 10.0), "bm": round(float(snap.get("boss_max", 1.0)) * 10.0),
 		"bn": String(snap.get("boss_name", "")), "pg": int(round(float(snap.get("ping_ms", -1.0)))),
+		"sp": int(round(float(snap.get("speed", 1.0)) * 10.0)),
 		"p": p_arr, "z": z_arr,
 	})
 
@@ -106,6 +107,7 @@ static func decode_snapshot(text: String) -> Dictionary:
 		"souls_live": float(d.get("s", 0.0)), "biome": String(d.get("bi", "")),
 		"boss_hp": float(d.get("bh", -10.0)) * 0.1, "boss_max": float(d.get("bm", 10.0)) * 0.1,
 		"boss_name": String(d.get("bn", "")), "ping_ms": float(d.get("pg", -1)),
+		"speed": float(d.get("sp", 10.0)) * 0.1,
 		"players": [], "entities": [],
 	}
 	for p in d.get("p", []):

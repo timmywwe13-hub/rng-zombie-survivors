@@ -673,6 +673,10 @@ func _on_guest_action(action: String, data: Dictionary) -> void:
 	if not _coop_host:
 		return
 	match action:
+		"speed":
+			# Guest asked for the next game speed; the next snapshot carries
+			# it back so both players stay in sync.
+			cycle_speed()
 		"last_stand":
 			pass
 		_:
@@ -820,6 +824,7 @@ func coop_build_snapshot() -> Dictionary:
 		"boss_hp": float(boss_ref.hp) if boss_up else -1.0, "boss_max": float(boss_ref.max_hp) if boss_up else 1.0,
 		"boss_name": String(boss_ref.display_name) if boss_up else "",
 		"ping_ms": float(Net.lobby_members.get(Net.guest_id, {}).get("ping_ms", -1.0)) if Net.guest_id > 0 else -1.0,
+		"speed": current_speed,
 	}
 	return snap
 
@@ -899,6 +904,10 @@ func _on_net_snapshot(snap: Dictionary) -> void:
 		return
 	_coop_snap_tick = int(snap.get("tick", 0))
 	_coop_last_snap_ms = Time.get_ticks_msec()
+	# Shared game speed: the host owns the clock, the guest mirrors it.
+	var host_speed := float(snap.get("speed", 1.0))
+	if host_speed > 0.0 and not is_equal_approx(host_speed, current_speed):
+		_apply_speed(host_speed, true)
 	var prev_wave := wave
 	var prev_kills := int(GameState.run.get("wave_kills", 0))
 	var prev_level := int(GameState.run.get("level", 1))
@@ -3031,21 +3040,51 @@ func quit_to_menu() -> void:
 	Engine.time_scale = 1.0
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
+func _speed_options() -> Array:
+	var options: Array = [1.0, 2.0, 3.0]
+	if Capture != null and Capture._speed5:
+		options.append(5.0)
+	return options
+
+## Apply a game speed locally (host: authoritative; guest: mirrored from the
+## host's snapshot) and refresh the HUD readout.
+func _apply_speed(value: float, announce: bool = true) -> void:
+	var options := _speed_options()
+	speed_index = 0
+	var applied := float(options[0])
+	var known := false
+	for i in options.size():
+		if is_equal_approx(float(options[i]), value):
+			speed_index = i
+			applied = float(options[i])
+			known = true
+			break
+	if not known:
+		# A speed the local option list does not know (e.g. the host's 5x):
+		# mirror it anyway so both screens run at the same rate.
+		applied = clampf(value, 1.0, 5.0)
+	current_speed = applied
+	Engine.time_scale = current_speed
+	speed_changed.emit(current_speed)
+	if announce:
+		GameState.notification.emit("Game speed: %sx" % str(current_speed), Color("#89c2ff"))
+
 func cycle_speed() -> void:
 	if bool(GameState.run.get("daily", false)):
 		GameState.notification.emit("DAILY DESCENT - locked at 1x", Color("#89c2ff"))
 		return
-	var options: Array = [1.0, 2.0, 3.0]
-	if Capture != null and Capture._speed5:
-		options.append(5.0)
+	if _coop_guest:
+		# The host owns the world clock: ask it to cycle, and the new speed
+		# comes back in the snapshots so both players run at the same rate.
+		Net.send_action("speed", {})
+		AudioManager.play("ui")
+		return
+	var options := _speed_options()
 	for i in options.size():
 		if is_equal_approx(float(options[i]), current_speed):
 			speed_index = (i + 1) % options.size()
 			break
-	current_speed = float(options[speed_index])
-	Engine.time_scale = current_speed
-	speed_changed.emit(current_speed)
-	GameState.notification.emit("Game speed: %sx" % str(current_speed), Color("#89c2ff"))
+	_apply_speed(float(options[speed_index]), true)
 	AudioManager.play("ui")
 
 ## Bleed-out and revive, resolved host-side every frame.

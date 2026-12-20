@@ -34,13 +34,12 @@ const CODE_ALPHABET := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 const CODE_LEN := 5
 const TOPIC_PREFIX := "realtime:room:"
 const SNAPSHOT_HZ := 12.0
-const INPUT_HZ := 20.0
+const INPUT_HZ := 12.0
 const PING_INTERVAL := 2.0
 const CONNECT_TIMEOUT := 12.0
 # Free relay hosts (Render/Railway) sleep when idle and can take up to a minute
 # to wake on the first connection, so the relay path waits much longer.
 const RELAY_CONNECT_TIMEOUT := 75.0
-const POLL_RECV_WAIT_MS := 2500
 const MAX_PAYLOAD_BYTES := 6000
 const ROOM_PREFIX := "rngcoop"
 const ROOM_TTL_MS := 10 * 60 * 1000
@@ -68,23 +67,28 @@ var _joined := false
 var _join_deadline_ms := 0
 
 # --- HTTP long-poll fallback transport (for networks that block WebSockets) --
-# Same relay, same frames: POST /poll/send batches outgoing frames, a standing
-# GET /poll/recv long-poll receives incoming ones.
+# Same relay, same frames. Every HTTPRequest channel POSTs outgoing frames to
+# /poll/send and gets queued incoming frames back in the same response. When
+# nothing is waiting to be sent, one channel POSTs an empty body with wait=ms
+# and the relay holds it as a classic long-poll. Several channels run at once
+# so a frame rarely queues behind an in-flight round trip (a school proxy can
+# take ~300 ms per request; with one queueing channel ping climbed past 1 s).
+const POLL_SEND_CHANNELS := 6
+const POLL_SEND_COALESCE_MS := 40
+const POLL_IDLE_WAIT_MS := 2500
 var _poll_mode := false
 var _poll_id := ""
 var _poll_token := ""
-var _poll_send_http: HTTPRequest = null
-var _poll_recv_http: HTTPRequest = null
+var _poll_send_https: Array = []
+var _poll_send_busy: Array = []
+var _poll_send_batches: Array = []
+var _poll_send_idle: Array = []
+var _poll_send_started_ms: Array = []
 var _poll_outbox: Array = []
-var _poll_send_busy := false
-var _poll_recv_busy := false
 var _poll_closed := false
 var _poll_send_failures := 0
-var _poll_recv_failures := 0
-var _poll_next_ms := 0
 var _poll_last_err := ""
 var _poll_send_next_ms := 0
-var _poll_recv_started_ms := 0
 
 # --- Lobby state ------------------------------------------------------------
 var lobby_members: Dictionary = {}   # id -> {id, name, meta, pact, ready, level, ping_ms, last_seen_ms}
@@ -400,12 +404,7 @@ func _close_ws() -> void:
 		_poll_mode = false
 		_poll_outbox.clear()
 		_poll_closed = false
-		if _poll_recv_http != null and _poll_recv_busy:
-			_poll_recv_http.cancel_request()
-		if _poll_send_http != null and _poll_send_busy:
-			_poll_send_http.cancel_request()
-		_poll_send_busy = false
-		_poll_recv_busy = false
+		_poll_cancel_sends()
 	_joined = false
 	connecting = false
 
@@ -434,12 +433,7 @@ func _handle_connect_fail(msg: String, allow_poll_fallback: bool = true) -> void
 	if _poll_mode:
 		_poll_mode = false
 		_poll_outbox.clear()
-		if _poll_recv_http != null and _poll_recv_busy:
-			_poll_recv_http.cancel_request()
-		if _poll_send_http != null and _poll_send_busy:
-			_poll_send_http.cancel_request()
-		_poll_send_busy = false
-		_poll_recv_busy = false
+		_poll_cancel_sends()
 	error_occurred.emit(msg)
 	status_changed.emit()
 	connected_changed.emit()
@@ -453,16 +447,43 @@ func _poll_http_base() -> String:
 	return relay_url
 
 func _ensure_poll_nodes() -> void:
-	if _poll_send_http == null:
-		_poll_send_http = HTTPRequest.new()
-		_poll_send_http.timeout = 20.0
-		add_child(_poll_send_http)
-		_poll_send_http.request_completed.connect(_on_poll_send_done)
-	if _poll_recv_http == null:
-		_poll_recv_http = HTTPRequest.new()
-		_poll_recv_http.timeout = 30.0
-		add_child(_poll_recv_http)
-		_poll_recv_http.request_completed.connect(_on_poll_recv_done)
+	if not _poll_send_https.is_empty():
+		return
+	for i in POLL_SEND_CHANNELS:
+		var h := HTTPRequest.new()
+		h.timeout = 10.0
+		add_child(h)
+		h.request_completed.connect(_on_poll_send_done.bind(i))
+		_poll_send_https.append(h)
+		_poll_send_busy.append(false)
+		_poll_send_batches.append([])
+		_poll_send_idle.append(false)
+		_poll_send_started_ms.append(0)
+
+func _poll_reset_sends() -> void:
+	for i in _poll_send_busy.size():
+		_poll_send_busy[i] = false
+		_poll_send_batches[i] = []
+		_poll_send_idle[i] = false
+		_poll_send_started_ms[i] = 0
+
+func _poll_cancel_sends() -> void:
+	for i in _poll_send_https.size():
+		if bool(_poll_send_busy[i]) and _poll_send_https[i] != null:
+			_poll_send_https[i].cancel_request()
+	_poll_reset_sends()
+
+func _poll_free_send_channel() -> int:
+	for i in _poll_send_busy.size():
+		if not bool(_poll_send_busy[i]):
+			return i
+	return -1
+
+func _poll_idle_poll_busy() -> bool:
+	for i in _poll_send_busy.size():
+		if bool(_poll_send_busy[i]) and bool(_poll_send_idle[i]):
+			return true
+	return false
 
 func _poll_transport_ready() -> bool:
 	return _poll_mode and active and not _poll_closed and (connecting or connected)
@@ -473,13 +494,11 @@ func _start_poll_transport() -> void:
 	_poll_id = "c%d_%d_%d" % [my_id, Time.get_ticks_usec(), randi() % 100000]
 	_poll_token = _b64url(_direct_ws_url())
 	_poll_outbox.clear()
-	_poll_send_busy = false
-	_poll_recv_busy = false
+	_poll_reset_sends()
 	_poll_closed = false
 	_poll_send_failures = 0
-	_poll_recv_failures = 0
 	_poll_last_err = ""
-	_poll_next_ms = 0
+	_poll_send_next_ms = 0
 	_joined = false
 	connecting = true
 	connected = false
@@ -495,27 +514,37 @@ func _start_poll_transport() -> void:
 func _poll_transport_poll() -> void:
 	if not _poll_mode or not active:
 		return
-	if not connected and Time.get_ticks_msec() > _join_deadline_ms:
+	var now := Time.get_ticks_msec()
+	if not connected and now > _join_deadline_ms:
 		_handle_connect_fail("Connection timed out.", false)
 		return
-	var now := Time.get_ticks_msec()
-	if not _poll_recv_busy and now >= _poll_next_ms:
-		_start_poll_recv()
-	# Sends are gated separately from recv retries so a failing recv poll
-	# never stalls the join request or gameplay frames.
-	if not _poll_send_busy and not _poll_outbox.is_empty() and now >= _poll_send_next_ms:
-		_start_poll_send()
-	# Safety net: the long-poll response can be slow to wake on free hosts.
-	# If we are still waiting for it well after it should have returned,
-	# abandon it so a new poll can go out.
-	if _poll_recv_busy and now - _poll_recv_started_ms > 33000:
-		_poll_recv_http.cancel_request()
-		_poll_recv_busy = false
-		_poll_recv_failures += 1
-		_poll_next_ms = now + 100
-		_poll_note_failure("recv stale", -1)
-		return
-	if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
+	if not _poll_outbox.is_empty():
+		# Frames waiting: push them out on any free channel (coalesced so
+		# frames produced in the same beat share one request).
+		if now >= _poll_send_next_ms:
+			var slot := _poll_free_send_channel()
+			if slot >= 0:
+				_start_poll_send(slot)
+	else:
+		# Idle: keep one held long-poll open so incoming frames arrive as
+		# soon as the relay has them, without spinning extra channels.
+		if not _poll_idle_poll_busy() and now >= _poll_send_next_ms:
+			var idle_slot := _poll_free_send_channel()
+			if idle_slot >= 0:
+				_start_poll_idle(idle_slot)
+	# Safety net: abandon any request stuck far longer than a poll can take.
+	for i in _poll_send_busy.size():
+		if bool(_poll_send_busy[i]) and now - int(_poll_send_started_ms[i]) > 9000:
+			_poll_send_https[i].cancel_request()
+			_poll_send_busy[i] = false
+			_poll_send_idle[i] = false
+			var stuck: Array = _poll_send_batches[i]
+			_poll_send_batches[i] = []
+			_poll_send_failures += 1
+			_poll_note_failure("poll stale", -1)
+			_requeue_poll_batch(stuck)
+			_poll_send_next_ms = now + 200
+	if not connected and _poll_send_failures >= 3:
 		_handle_connect_fail(_poll_fail_message(), false)
 
 func _poll_fail_message() -> String:
@@ -529,47 +558,25 @@ func _poll_note_failure(what: String, code: int, result: int = 0) -> void:
 	else:
 		_poll_last_err = "%s no response" % what
 
-func _start_poll_recv() -> void:
-	_poll_recv_busy = true
-	_poll_recv_started_ms = Time.get_ticks_msec()
-	# Hold the poll for at most 2.5 s. It still returns the instant a message
-	# arrives, but a filter/proxy that buffers or kills long-held responses
-	# can never stall the connection: every request finishes quickly.
-	var url := "%s/poll/recv?c=%s&b=%s&wait=%d" % [_poll_http_base(), _poll_id, _poll_token, POLL_RECV_WAIT_MS]
-	var err := _poll_recv_http.request(url, PackedStringArray(), HTTPClient.METHOD_GET)
+## Idle channel: empty body, held by the relay for up to POLL_IDLE_WAIT_MS,
+## returns as soon as the upstream channel delivers something.
+func _start_poll_idle(slot: int) -> void:
+	_poll_send_next_ms = Time.get_ticks_msec() + 60
+	_poll_send_busy[slot] = true
+	_poll_send_batches[slot] = []
+	_poll_send_idle[slot] = true
+	_poll_send_started_ms[slot] = Time.get_ticks_msec()
+	var url := "%s/poll/send?c=%s&b=%s&wait=%d" % [_poll_http_base(), _poll_id, _poll_token, POLL_IDLE_WAIT_MS]
+	var err: int = _poll_send_https[slot].request(url, PackedStringArray(["Content-Type: text/plain;charset=UTF-8"]), HTTPClient.METHOD_POST, "[]")
 	if err != OK:
-		_poll_recv_busy = false
-		_poll_recv_failures += 1
-		_poll_next_ms = Time.get_ticks_msec() + 500
-		_poll_note_failure("recv", -2, err)
+		_poll_send_busy[slot] = false
+		_poll_send_idle[slot] = false
+		_poll_send_failures += 1
+		_poll_note_failure("poll", -2, err)
+		_poll_send_next_ms = Time.get_ticks_msec() + 500
 
-func _on_poll_recv_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	_poll_recv_busy = false
-	if not _poll_mode:
-		return
-	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		_poll_recv_failures += 1
-		_poll_next_ms = Time.get_ticks_msec() + 500
-		_poll_note_failure("recv", response_code, result)
-		if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
-			_handle_connect_fail(_poll_fail_message(), false)
-		return
-	_poll_recv_failures = 0
-	var data = JSON.parse_string(body.get_string_from_utf8())
-	if not (data is Dictionary):
-		return
-	var d: Dictionary = data
-	if bool(d.get("closed", false)):
-		_on_poll_upstream_closed()
-		return
-	var msgs = d.get("msgs", [])
-	if msgs is Array:
-		for m in msgs:
-			if m is String:
-				_handle_phoenix(m)
-
-func _start_poll_send() -> void:
-	_poll_send_next_ms = Time.get_ticks_msec() + 250
+func _start_poll_send(slot: int) -> void:
+	_poll_send_next_ms = Time.get_ticks_msec() + POLL_SEND_COALESCE_MS
 	var batch: Array = []
 	var total := 0
 	while not _poll_outbox.is_empty() and batch.size() < 40:
@@ -579,15 +586,20 @@ func _start_poll_send() -> void:
 		batch.append(t)
 		total += t.length()
 		_poll_outbox.pop_front()
-	_poll_send_busy = true
+	_poll_send_busy[slot] = true
+	_poll_send_batches[slot] = batch
+	_poll_send_idle[slot] = false
+	_poll_send_started_ms[slot] = Time.get_ticks_msec()
 	var body := JSON.stringify(batch)
 	var url := "%s/poll/send?c=%s&b=%s" % [_poll_http_base(), _poll_id, _poll_token]
-	var err := _poll_send_http.request(url, PackedStringArray(["Content-Type: text/plain;charset=UTF-8"]), HTTPClient.METHOD_POST, body)
+	var err: int = _poll_send_https[slot].request(url, PackedStringArray(["Content-Type: text/plain;charset=UTF-8"]), HTTPClient.METHOD_POST, body)
 	if err != OK:
-		_poll_send_busy = false
+		_poll_send_busy[slot] = false
+		_poll_send_batches[slot] = []
 		_poll_send_failures += 1
-		_poll_note_failure("send", -2)
+		_poll_note_failure("send", -2, err)
 		_requeue_poll_batch(batch)
+		_poll_send_next_ms = Time.get_ticks_msec() + 300
 
 func _requeue_poll_batch(batch: Array) -> void:
 	if batch.is_empty():
@@ -597,19 +609,33 @@ func _requeue_poll_batch(batch: Array) -> void:
 	while _poll_outbox.size() > 120:
 		_poll_outbox.pop_front()
 
-func _on_poll_send_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	_poll_send_busy = false
+func _on_poll_send_done(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray, slot: int) -> void:
+	_poll_send_busy[slot] = false
+	_poll_send_idle[slot] = false
+	var batch: Array = _poll_send_batches[slot]
+	_poll_send_batches[slot] = []
 	if not _poll_mode:
 		return
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
 		_poll_send_failures += 1
-		_poll_note_failure("send", response_code, result)
-		if not connected and _poll_recv_failures >= 3 and _poll_send_failures >= 3:
+		_poll_note_failure("poll", response_code, result)
+		_requeue_poll_batch(batch)
+		_poll_send_next_ms = Time.get_ticks_msec() + 300
+		if not connected and _poll_send_failures >= 3:
 			_handle_connect_fail(_poll_fail_message(), false)
 		return
 	_poll_send_failures = 0
 	var data = JSON.parse_string(body.get_string_from_utf8())
-	if data is Dictionary and bool(data.get("closed", false)):
+	if not (data is Dictionary):
+		return
+	var d: Dictionary = data
+	# Incoming frames ride back on every response (send or idle long-poll).
+	var msgs = d.get("msgs", [])
+	if msgs is Array:
+		for m in msgs:
+			if m is String:
+				_handle_phoenix(m)
+	if bool(d.get("closed", false)):
 		_on_poll_upstream_closed()
 
 func _on_poll_upstream_closed() -> void:
@@ -618,8 +644,7 @@ func _on_poll_upstream_closed() -> void:
 	_poll_mode = false
 	_poll_closed = true
 	_poll_outbox.clear()
-	_poll_send_busy = false
-	_poll_recv_busy = false
+	_poll_reset_sends()
 	_joined = false
 	var was_connecting := connecting
 	connecting = false

@@ -107,6 +107,8 @@ The links live in data/credits.gd, so they can change without a code change.
 Notes:
     - The 5x speed is unlocked permanently by the Temporal Rush rebirth upgrade.
       T cycles only through the speeds you own.
+    - In co-op the host owns the clock: either player pressing speed changes it
+      for both, and both screens show the same speed and "Game speed: Nx" notice.
     - Pause and menus freeze the run. The draft pauses the game too, so picking
       a card is never timed and you are never punished for reading.
     - Touch controls can be forced on in Settings to test the mobile layout on

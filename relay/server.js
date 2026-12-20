@@ -167,6 +167,8 @@ function pollClientFromRequest(u, res) {
 function handlePollSend(req, res, u) {
   const c = pollClientFromRequest(u, res);
   if (!c) return;
+  const waitParam = parseInt(u.searchParams.get('wait') || '0', 10);
+  const wait = Math.min(POLL_MAX_WAIT_MS, Math.max(0, isNaN(waitParam) ? 0 : waitParam));
   let body = '';
   let tooBig = false;
   req.setEncoding('utf8');
@@ -199,7 +201,34 @@ function handlePollSend(req, res, u) {
       }
     }
     if (DEBUG) console.log('poll c->u', c.cid, 'frames=' + sent);
-    sendJson(res, 200, { ok: true, sent, closed: c.closed });
+    // Piggyback any queued incoming frames on the send response: during
+    // active play both directions then ride the same HTTP round trip.
+    if (c.queue.length > 0 || c.closed || wait <= 0) {
+      const msgs = c.queue.splice(0, c.queue.length);
+      sendJson(res, 200, { ok: true, sent, closed: c.closed, msgs });
+      return;
+    }
+    // Nothing to send back yet and the caller asked to wait: hold the
+    // response as a long-poll (same slot as /poll/recv).
+    if (c.waiter) {
+      const old = c.waiter;
+      c.waiter = null;
+      clearTimeout(old.timer);
+      sendJson(old.res, 200, { ok: true, msgs: [] });
+    }
+    const timer = setTimeout(() => {
+      if (c.waiter && c.waiter.res === res) {
+        c.waiter = null;
+        sendJson(res, 200, { ok: true, sent, closed: c.closed, msgs: [] });
+      }
+    }, wait);
+    c.waiter = { res, timer };
+    res.on('close', () => {
+      if (c.waiter && c.waiter.res === res) {
+        clearTimeout(c.waiter.timer);
+        c.waiter = null;
+      }
+    });
   });
 }
 

@@ -52,7 +52,8 @@ $phase1 = {
 	($hLog -match 'COOP_GATE_HOST_OK') -and ($gLog -match 'COOP_GATE_GUEST_OK') `
 		-and ($hLog -match 'players=2') -and ($gLog -match 'mirror_max=[1-9]') `
 		-and ($gLog -match 'drafts=[1-9]') -and ($gLog -match 'upgrades=[1-9]') `
-		-and ($hLog -match 'host_picks=[1-9]') -and ($hLog -match 'guest_upgrades=[1-9]')
+		-and ($hLog -match 'host_picks=[1-9]') -and ($hLog -match 'guest_upgrades=[1-9]') `
+		-and ($hLog -match 'speed=3\.0') -and ($gLog -match 'speed=3\.0')
 }
 $phase2 = {
 	param($hLog, $gLog)
