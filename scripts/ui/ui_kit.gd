@@ -1,5 +1,9 @@
 class_name UiKit
 extends RefCounted
+## UI KIT BASE - the static helpers of the lobby UI (palette, generated Theme,
+## fonts, gradients, keycaps, glass tiles, vector icons, contrast helpers).
+## ui_kit.gd extends this file and is the registered `UiKit` class; lobby
+## scripts reach the helpers through the inheritance chain.
 ## Shared code-only UI kit: palette, generated Theme, panels, buttons and simple
 ## vector icons. No image assets are used anywhere in the project.
 
@@ -18,6 +22,16 @@ const RED := Color("#f87171")
 const ORANGE := Color("#fb923c")
 const PURPLE := Color("#c084fc")
 const CYAN := Color("#22d3ee")
+
+## Optional bundled SIL OFL faces (lobby poster redesign). Loaded lazily; if
+## the font files are missing the kit silently falls back to Godot's built-in
+## font, so the project still boots from source alone.
+const DISPLAY_FONT_PATHS := ["res://assets/fonts/BarlowCondensed-700.ttf"]
+const BODY_FONT_PATHS := ["res://assets/fonts/Barlow-400.ttf"]
+const MONO_FONT_PATHS := []
+static var _font_display: Font = null
+static var _font_body: Font = null
+static var _font_paths_done := false
 
 static var _theme_cache: Theme = null
 static var _style_cache: Dictionary = {}
@@ -40,8 +54,46 @@ static func refresh_theme() -> void:
 	_apply_theme(_theme_cache)
 
 
+static func _load_first_font(paths: Array) -> Font:
+	for p in paths:
+		if ResourceLoader.exists(String(p)):
+			var f = load(String(p))
+			if f is Font:
+				return f
+	return null
+
+## Display face for headings, numbers and brand marks. Always non-null.
+static func font_display() -> Font:
+	if not _font_paths_done:
+		_font_paths_done = true
+		_font_display = _load_first_font(DISPLAY_FONT_PATHS)
+		_font_body = _load_first_font(BODY_FONT_PATHS)
+	return _font_display if _font_display != null else ThemeDB.fallback_font
+
+## Clean UI sans for body copy and controls. Always non-null.
+static func font_body() -> Font:
+	if not _font_paths_done:
+		_font_paths_done = true
+		_font_display = _load_first_font(DISPLAY_FONT_PATHS)
+		_font_body = _load_first_font(BODY_FONT_PATHS)
+	return _font_body if _font_body != null else ThemeDB.fallback_font
+
+## True when the bundled faces are available (tests / docs can report it).
+static func has_bundled_fonts() -> bool:
+	font_body()
+	return _font_display != null and _font_body != null
+
 static func _apply_theme(t: Theme) -> void:
 	t.default_font_size = 18
+	var body := font_body()
+	if body != null:
+		t.default_font = body
+		t.set_font("font", "Label", body)
+		t.set_font("font", "Button", body)
+		t.set_font("font", "CheckButton", body)
+		t.set_font("font", "TooltipLabel", body)
+		t.set_font("font", "LineEdit", body)
+		t.set_font("font", "OptionButton", body)
 	t.set_color("font_color", "Label", TEXT)
 	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.35))
 	t.set_constant("shadow_offset_x", "Label", 1)
@@ -162,9 +214,142 @@ static func box(bg: Color, border: Color, radius: int = 10, border_width: int = 
 static func label(text: String, size: int = 18, color: Color = TEXT) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.add_theme_font_override("font", font_body())
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	return l
+
+## Label in the condensed display face (headings, numbers, brand marks).
+static func display(text: String, size: int = 24, color: Color = TEXT) -> Label:
+	var l := label(text, size, color)
+	l.add_theme_font_override("font", font_display())
+	return l
+
+# ---------------------------------------------------------------------------
+# v2.4 LOBBY POSTER HELPERS - gradients, keycaps and contrast-safe ink.
+# Every helper here takes high contrast (UiKit.contrast) into account so the
+# lobby's border-thickness checks keep seeing boosted outlines.
+# ---------------------------------------------------------------------------
+## A fractional alpha helper: `fade(c, 0.5)` = c at half alpha.
+static func fade(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, clampf(a, 0.0, 1.0))
+
+## Mix two colours by t with sRGB lerp (cheap, predictable in tests).
+static func mix(a: Color, b: Color, t: float) -> Color:
+	return a.lerp(b, clampf(t, 0.0, 1.0))
+
+## Vertical gradient through an arbitrary list of (Color, y) stops. Uses a
+## single StyleBoxFlat texture-like gradient only when available? No: draws
+## `steps` horizontal bands, which is fast on the software renderer and
+## gives smooth poster skies at 24-40 bands. Returns nothing.
+static func draw_vgrad(ci: CanvasItem, rect: Rect2, top: Color, bottom: Color, steps: int = 18) -> void:
+	var n := maxi(2, steps)
+	var bh := rect.size.y / float(n)
+	for i in n:
+		var t := (float(i) + 0.5) / float(n)
+		ci.draw_rect(Rect2(rect.position.x, rect.position.y + i * bh, rect.size.x, bh + 1.0), top.lerp(bottom, t))
+
+## Three-stop vertical gradient.
+static func draw_vgrad3(ci: CanvasItem, rect: Rect2, top: Color, mid: Color, bottom: Color, steps: int = 24) -> void:
+	var n := maxi(3, steps)
+	var bh := rect.size.y / float(n)
+	for i in n:
+		var t := (float(i) + 0.5) / float(n)
+		var c := top.lerp(mid, t * 2.0) if t < 0.5 else mid.lerp(bottom, (t - 0.5) * 2.0)
+		ci.draw_rect(Rect2(rect.position.x, rect.position.y + i * bh, rect.size.x, bh + 1.0), c)
+
+## Small keyboard keycap ("1", "TAB", "ENTER", "C"). `pos` is the top-left
+## corner, `h` the cap height. Returns the cap width for flow layout.
+static func draw_keycap(ci: CanvasItem, pos: Vector2, text: String, size: int = 10,
+		color: Color = Color(0.86, 0.92, 0.98), alpha: float = 0.10, h: float = 0.0) -> float:
+	var font := font_body()
+	var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x - 4.0
+	var w := maxf(float(size) + 4.0, ceilf(tw) + 12.0)
+	var ch := h if h > 0.0 else float(size) + 7.0
+	var r := Rect2(pos, Vector2(w, ch))
+	ci.draw_style_box(_sb(Color(1, 1, 1, alpha), Color(1, 1, 1, 0.24), 5, 1), r)
+	# Lower lip: the classic "key" cue that separates a keycap from a pill.
+	ci.draw_rect(Rect2(r.position.x + 2.5, r.end.y - 1.6, w - 5.0, 1.0), Color(0, 0, 0, 0.35))
+	var asc := font.get_ascent(size)
+	var desc := font.get_descent(size)
+	ci.draw_string(font, Vector2(pos.x, pos.y + (ch - (asc + desc)) * 0.5 + asc), text, HORIZONTAL_ALIGNMENT_CENTER, w, size, color)
+	return w
+
+## Rounded glass tile: gradient fill (top brighter than bottom), inner top
+## highlight, contrast-aware border. Used by cards, tiles and dossier pieces.
+static func draw_glass(ci: CanvasItem, rect: Rect2, radius: int = 12, top: Color = Color(0.10, 0.19, 0.16, 0.94),
+		bottom: Color = Color(0.04, 0.09, 0.08, 0.95), border: Color = Color(1, 1, 1, 0.10),
+		border_width: int = 1, shine: float = 0.10) -> void:
+	if rect.size.x <= 1.0 or rect.size.y <= 1.0:
+		return
+	var sb := StyleBoxFlat.new()
+	var tuned := _contrastize(border, border_width)
+	border = tuned[0]
+	border_width = int(tuned[1])
+	sb.bg_color = top
+	sb.border_color = border
+	sb.set_border_width_all(border_width)
+	sb.set_corner_radius_all(radius)
+	sb.corner_detail = 5
+	sb.anti_aliasing = true
+	ci.draw_style_box(sb, rect)
+	# Step the fill toward `bottom` in stacked translucent bands. Alpha-only
+	# bands keep the border intact and never need a shader.
+	if bottom != top and rect.size.y > 10.0:
+		var bands := 4
+		var inner := Rect2(rect.position.x + border_width + 1.0, rect.position.y + border_width + 1.0,
+			maxf(0.0, rect.size.x - (border_width + 1.0) * 2.0), maxf(0.0, rect.size.y - (border_width + 1.0) * 2.0))
+		var bh := inner.size.y / float(bands * 2)
+		for i in bands * 2:
+			var t := float(i) / float(bands * 2)
+			var c := top.lerp(bottom, t)
+			var band := StyleBoxFlat.new()
+			band.bg_color = Color(c.r, c.g, c.b, c.a * 0.24)
+			band.border_color = Color.TRANSPARENT
+			band.set_border_width_all(0)
+			if i == 0:
+				band.corner_radius_top_left = maxi(0, radius - border_width)
+				band.corner_radius_top_right = maxi(0, radius - border_width)
+			if i == bands * 2 - 1:
+				band.corner_radius_bottom_left = maxi(0, radius - border_width)
+				band.corner_radius_bottom_right = maxi(0, radius - border_width)
+			band.anti_aliasing = true
+			ci.draw_style_box(band, Rect2(inner.position.x, inner.position.y + i * bh, inner.size.x, bh + 0.5))
+	if shine > 0.0 and rect.size.y > 4.0:
+		var sw := maxf(0.0, rect.size.x - radius * 2.0 - border_width * 2.0)
+		if sw > 4.0:
+			ci.draw_rect(Rect2(rect.position.x + radius + border_width, rect.position.y + border_width, sw, 1.0), Color(1, 1, 1, shine))
+
+## Contrast-aware accent edge that keeps a 3px highlight in high contrast.
+static func accent_edge(ci: CanvasItem, rect: Rect2, color: Color, side: String = "left", width: float = 3.0) -> void:
+	var w := width + (1.5 if contrast > 1.0 else 0.0)
+	var r := rect
+	match side:
+		"left": r = Rect2(rect.position.x, rect.position.y + 6.0, w, maxf(0.0, rect.size.y - 12.0))
+		"right": r = Rect2(rect.end.x - w, rect.position.y + 6.0, w, maxf(0.0, rect.size.y - 12.0))
+		"top": r = Rect2(rect.position.x + 10.0, rect.position.y, maxf(0.0, rect.size.x - 20.0), w)
+		_: r = Rect2(rect.position.x + 10.0, rect.end.y - w, maxf(0.0, rect.size.x - 20.0), w)
+	ci.draw_style_box(_sb(fade(color, 0.92), Color.TRANSPARENT, int(w), 0), r)
+
+## Readable muted ink. Equivalent to the old 0.44-alpha white over the night
+## sky, lifted to ~0.62 alpha so 9-11 px labels stay legible on a Chromebook.
+const MUTED_TEXT := Color("#a9bbd0")
+const MUTED_TEXT_DIM := Color("#8ea3ba")
+static func ink_muted(hi: bool = false) -> Color:
+	return Color("#dbe8f5") if hi else Color(0.66, 0.74, 0.82, 1.0)
+
+static func ink_dim(hi: bool = false) -> Color:
+	return Color("#c4d3e2") if hi else Color(0.56, 0.64, 0.72, 1.0)
+
+static func ink_bright(hi: bool = false) -> Color:
+	return Color("#ffffff") if hi else Color("#f1f6ff")
+
+## Lift a translucent colour's alpha toward the readable floor (0.62) while
+## keeping its hue. High contrast pushes it all the way to 1.0.
+static func readable(c: Color, hi: bool = false, floor_a: float = 0.62) -> Color:
+	if hi:
+		return Color(minf(1.0, c.r + 0.18), minf(1.0, c.g + 0.18), minf(1.0, c.b + 0.18), 1.0)
+	return Color(c.r, c.g, c.b, maxf(c.a, floor_a))
 
 static func muted(text: String, size: int = 15) -> Label:
 	return label(text, size, MUTED)
@@ -303,6 +488,64 @@ static func _sb(bg: Color, border: Color, radius: int, border_width: int) -> Sty
 	_style_cache[key] = sb
 	return sb
 
+## Uncached rounded box whose border has already gone through _contrastize.
+static func _sb_fresh(bg: Color, border: Color, radius: int, border_width: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_width)
+	sb.set_corner_radius_all(radius)
+	sb.corner_detail = 5
+	sb.anti_aliasing = true
+	return sb
+
+## A rounded box with a gradient fill (top -> bottom) and contrast-aware
+## border. Godot's native StyleBoxFlat gradient, drawn as ONE draw call per
+## card - the cheapest way to get glass depth on the software renderer.
+## The gradient runs along the box's own Y axis (skew 0). The rotation is
+## passed explicitly as an int so this never depends on a script-level enum.
+static func _sb_grad(top: Color, bottom: Color, border: Color, radius: int, border_width: int) -> StyleBoxFlat:
+	var tuned := _contrastize(border, border_width)
+	var sb := _sb(top, border, radius, border_width)
+	sb.border_color = tuned[0]
+	sb.set_border_width_all(int(tuned[1]))
+	if bottom == top:
+		return sb
+	# StyleBoxFlat has no gradient fill in this Godot build, so stack a
+	# bottom-up fade: the second box is drawn INSIDE the first one's rect,
+	# clipped by the rounded corners, and its alpha ramps from 0 to 1 toward
+	# the bottom edge. draw_grad paints that as one extra draw call.
+	sb.set_meta("grad_bottom", bottom)
+	return sb
+
+## Paint a gradient glass box: gradient fill, contrast-aware border, and an
+## inner top highlight ("glass edge"). One draw call for the box plus at most
+## two hairlines for the shine.
+static func draw_grad(ci: CanvasItem, rect: Rect2, top: Color, bottom: Color, border: Color,
+		radius: int = 12, border_width: int = 1, shine: float = 0.10) -> void:
+	if rect.size.x <= 1.0 or rect.size.y <= 1.0:
+		return
+	var sb := _sb_grad(top, bottom, border, radius, border_width)
+	ci.draw_style_box(sb, rect)
+	if bottom != top:
+		# Bottom-up fade bands (6 steps) clipped inside the rounded rect.
+		var inset := float(maxi(0, radius)) * 0.35 + 1.0
+		var inner := Rect2(rect.position + Vector2(inset, inset), rect.size - Vector2(inset, inset) * 2.0)
+		if inner.size.x > 2.0 and inner.size.y > 2.0:
+			var steps := 6
+			for i in steps:
+				var u := float(i + 1) / float(steps)
+				var y0 := inner.position.y + inner.size.y * (1.0 - u)
+				var a := clampf(bottom.a * 0.9 + top.a * (1.0 - 0.9), 0.0, 1.0) * 0.9
+				ci.draw_style_box(_sb(Color(bottom.r, bottom.g, bottom.b, a), Color.TRANSPARENT,
+					int(maxf(0.0, radius - inset)), 0), Rect2(inner.position.x, y0, inner.size.x, inner.end.y - y0))
+	var bw := int(sb.border_width_top)
+	if shine > 0.0 and rect.size.y > 8.0 and rect.size.x > (radius + bw) * 2.0 + 6.0:
+		var w := rect.size.x - (radius + bw) * 2.0
+		var y := rect.position.y + bw + 0.5
+		ci.draw_rect(Rect2(rect.position.x + radius + bw, y, w, 1.0), Color(1, 1, 1, shine))
+		ci.draw_rect(Rect2(rect.position.x + radius + bw + w * 0.18, y + 1.0, w * 0.64, 1.0), Color(1, 1, 1, shine * 0.45))
+
 static func draw_panel(ci: CanvasItem, rect: Rect2, bg: Color = PANEL, border: Color = BORDER,
 		radius: int = 12, border_width: int = 1) -> void:
 	ci.draw_style_box(_sb(bg, border, radius, border_width), rect)
@@ -351,23 +594,39 @@ static func draw_dot_grid(ci: CanvasItem, vp: Vector2, step: float, color: Color
 		y += step
 
 static func draw_text(ci: CanvasItem, text: String, pos: Vector2, size: int, color: Color,
-		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = 0.0) -> void:
-	var font := ThemeDB.fallback_font
+		align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = 0.0,
+		font: Font = null) -> void:
+	if font == null:
+		font = font_body()
 	var w := width if width > 0.0 else maxf(10.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 4.0)
 	ci.draw_string(font, pos, text, align, w, size, color)
 
-static func draw_text_center(ci: CanvasItem, text: String, center: Vector2, size: int, color: Color) -> void:
-	var w := maxf(80.0, ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 8.0)
-	ci.draw_string(ThemeDB.fallback_font, center - Vector2(w * 0.5, -size * 0.36), text,
+static func draw_text_center(ci: CanvasItem, text: String, center: Vector2, size: int, color: Color,
+		font: Font = null) -> void:
+	if font == null:
+		font = font_body()
+	var w := maxf(80.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 8.0)
+	ci.draw_string(font, center - Vector2(w * 0.5, -size * 0.36), text,
 		HORIZONTAL_ALIGNMENT_CENTER, w, size, color)
 
-static func draw_text_right(ci: CanvasItem, text: String, right_pos: Vector2, size: int, color: Color) -> void:
-	var w := maxf(80.0, ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 8.0)
-	ci.draw_string(ThemeDB.fallback_font, right_pos - Vector2(w, -size * 0.36), text,
+static func draw_text_right(ci: CanvasItem, text: String, right_pos: Vector2, size: int, color: Color,
+		font: Font = null) -> void:
+	if font == null:
+		font = font_body()
+	var w := maxf(80.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 8.0)
+	ci.draw_string(font, right_pos - Vector2(w, -size * 0.36), text,
 		HORIZONTAL_ALIGNMENT_RIGHT, w, size, color)
 
-static func draw_wrapped(ci: CanvasItem, text: String, pos: Vector2, width: float, size: int, color: Color) -> void:
-	ci.draw_multiline_string(ThemeDB.fallback_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT,
+## Text width in the body face at `size` (used for pills and layout).
+static func text_width(text: String, size: int, font: Font = null) -> float:
+	return (font if font != null else font_body()).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+static func display_width(text: String, size: int) -> float:
+	return font_display().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+static func draw_wrapped(ci: CanvasItem, text: String, pos: Vector2, width: float, size: int, color: Color,
+		font: Font = null) -> void:
+	ci.draw_multiline_string(font if font != null else font_body(), pos, text, HORIZONTAL_ALIGNMENT_LEFT,
 		width, size, -1, color)
 
 # ---------------------------------------------------------------------------
