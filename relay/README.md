@@ -70,7 +70,20 @@ WebSocket on the server side and queues messages per poll client). Every
 active play both directions ride the same HTTP round trip; with an empty outbox
 the game holds one `wait=` request as a classic long-poll. The game runs up to
 six of these requests in parallel (it keeps the queue of frames small even
-when each request takes ~300 ms through a school proxy). No setting is needed -
+when each request takes ~300 ms through a school proxy).
+
+**Local room shortcut (lowest ping):** the relay keeps the rooms it is carrying
+in memory and broadcasts frames itself instead of round-tripping them through
+Supabase. When the host and guest are both connected to the **same relay
+instance** (for example both paste `wss://rng-coop-relay-production.up.railway.app`
+in the RELAY URL field), every frame goes browser -> relay -> browser with no
+Supabase hop, which cuts the link ping noticeably on the HTTPS poll transport.
+If the two players are on different relays (or one is on Supabase directly) the
+frames still cross through Supabase as before, so co-op keeps working; only the
+shortcut is skipped. `/health` reports `localDelivered`, a running count of
+frames delivered by the shortcut.
+
+No setting is needed -
 a failed relay WebSocket triggers the fallback; the status stays
 `CONNECTING VIA RELAY...` then `CONNECTED VIA RELAY`. `tests/coop_relay_gate.ps1`
 and the `coop_relay` suite entry run the gate through both transports

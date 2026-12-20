@@ -39,7 +39,14 @@ function Run-RelayPhase([string]$label, [bool]$blockWs) {
 	$gateOut = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'coop_gate.ps1') 2>&1 | Out-String
 	Remove-Item Env:RNG_RELAY_URL
 	Remove-Item Env:BLOCK_WS -ErrorAction SilentlyContinue
+	# The local room shortcut must have carried the gameplay frames directly
+	# between the two players (no Supabase round trip) in both phases.
+	$local = 0
+	try { $health = Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 5; $local = [int]$health.localDelivered } catch {}
 	if (-not $relay.HasExited) { $relay.Kill() }
+	if ($local -lt 20) {
+		return @{ ok = $false; out = ($gateOut + "`nLOCAL_SHORTCUT_UNUSED localDelivered=$local") }
+	}
 	return @{ ok = ($gateOut -match 'COOP_OK'); out = $gateOut }
 }
 

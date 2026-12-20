@@ -74,7 +74,7 @@ var _join_deadline_ms := 0
 # so a frame rarely queues behind an in-flight round trip (a school proxy can
 # take ~300 ms per request; with one queueing channel ping climbed past 1 s).
 const POLL_SEND_CHANNELS := 6
-const POLL_SEND_COALESCE_MS := 40
+const POLL_SEND_COALESCE_MS := 20
 const POLL_IDLE_WAIT_MS := 2500
 var _poll_mode := false
 var _poll_id := ""
@@ -89,6 +89,7 @@ var _poll_closed := false
 var _poll_send_failures := 0
 var _poll_last_err := ""
 var _poll_send_next_ms := 0
+var _poll_idle_next_ms := 0
 
 # --- Lobby state ------------------------------------------------------------
 var lobby_members: Dictionary = {}   # id -> {id, name, meta, pact, ready, level, ping_ms, last_seen_ms}
@@ -466,6 +467,7 @@ func _poll_reset_sends() -> void:
 		_poll_send_batches[i] = []
 		_poll_send_idle[i] = false
 		_poll_send_started_ms[i] = 0
+	_poll_idle_next_ms = 0
 
 func _poll_cancel_sends() -> void:
 	for i in _poll_send_https.size():
@@ -511,6 +513,17 @@ func _start_poll_transport() -> void:
 	# Send the channel join straight away (queued in the outbox until flushed).
 	_send_join()
 
+## Push queued frames out on any free channel. Called every frame and also
+## right when a frame is queued, so a ping/frame never waits for a frame tick.
+func _poll_dispatch_now() -> void:
+	if _poll_outbox.is_empty():
+		return
+	if Time.get_ticks_msec() < _poll_send_next_ms:
+		return
+	var slot := _poll_free_send_channel()
+	if slot >= 0:
+		_start_poll_send(slot)
+
 func _poll_transport_poll() -> void:
 	if not _poll_mode or not active:
 		return
@@ -519,16 +532,12 @@ func _poll_transport_poll() -> void:
 		_handle_connect_fail("Connection timed out.", false)
 		return
 	if not _poll_outbox.is_empty():
-		# Frames waiting: push them out on any free channel (coalesced so
-		# frames produced in the same beat share one request).
-		if now >= _poll_send_next_ms:
-			var slot := _poll_free_send_channel()
-			if slot >= 0:
-				_start_poll_send(slot)
+		_poll_dispatch_now()
 	else:
-		# Idle: keep one held long-poll open so incoming frames arrive as
-		# soon as the relay has them, without spinning extra channels.
-		if not _poll_idle_poll_busy() and now >= _poll_send_next_ms:
+		# Keep one listener long-poll parked so incoming frames are pushed the
+		# instant the relay gets them, even while the other channels are busy
+		# sending (the relay stores messages until a request picks them up).
+		if not _poll_idle_poll_busy() and now >= _poll_idle_next_ms:
 			var idle_slot := _poll_free_send_channel()
 			if idle_slot >= 0:
 				_start_poll_idle(idle_slot)
@@ -561,7 +570,7 @@ func _poll_note_failure(what: String, code: int, result: int = 0) -> void:
 ## Idle channel: empty body, held by the relay for up to POLL_IDLE_WAIT_MS,
 ## returns as soon as the upstream channel delivers something.
 func _start_poll_idle(slot: int) -> void:
-	_poll_send_next_ms = Time.get_ticks_msec() + 60
+	_poll_idle_next_ms = Time.get_ticks_msec() + 60
 	_poll_send_busy[slot] = true
 	_poll_send_batches[slot] = []
 	_poll_send_idle[slot] = true
@@ -573,7 +582,7 @@ func _start_poll_idle(slot: int) -> void:
 		_poll_send_idle[slot] = false
 		_poll_send_failures += 1
 		_poll_note_failure("poll", -2, err)
-		_poll_send_next_ms = Time.get_ticks_msec() + 500
+		_poll_idle_next_ms = Time.get_ticks_msec() + 500
 
 func _start_poll_send(slot: int) -> void:
 	_poll_send_next_ms = Time.get_ticks_msec() + POLL_SEND_COALESCE_MS
@@ -708,9 +717,19 @@ func _send_phoenix(topic: String, event: String, payload: Dictionary, ref: Strin
 		return
 	if _poll_mode:
 		if _poll_transport_ready():
+			var was_empty := _poll_outbox.is_empty()
 			_poll_outbox.append(text)
 			while _poll_outbox.size() > 200:
 				_poll_outbox.pop_front()
+			# A frame produced after a quiet gap (or a ping/pong probe) skips
+			# the batch window and goes out on the next free channel at once.
+			if was_empty:
+				_poll_send_next_ms = 0
+			elif event == "broadcast" and String(payload.get("type", "")) == "broadcast":
+				var inner := String(payload.get("event", ""))
+				if inner == "ping" or inner == "pong":
+					_poll_send_next_ms = 0
+			_poll_dispatch_now()
 		return
 	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return

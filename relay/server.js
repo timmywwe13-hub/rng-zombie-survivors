@@ -79,18 +79,94 @@ function sendJson(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// --- Local room shortcut -----------------------------------------------------
+// When both players of a room are connected to THIS relay instance, broadcast
+// frames are delivered straight to the other local client instead of travelling
+// relay -> Supabase Realtime -> relay. That removes the upstream hop from every
+// frame (including ping/pong). Frames are only forwarded upstream when no other
+// local client took them (e.g. the partner is on a different relay instance).
+const localRooms = new Map(); // topic -> Map(clientId -> {alive, deliver})
+const stats = { localDelivered: 0 };
+
+function localJoin(topic, clientId, entry) {
+  let room = localRooms.get(topic);
+  if (!room) {
+    room = new Map();
+    localRooms.set(topic, room);
+  }
+  room.set(clientId, entry);
+}
+
+function localLeaveTopic(topic, clientId) {
+  const room = localRooms.get(topic);
+  if (!room) return;
+  room.delete(clientId);
+  if (room.size === 0) localRooms.delete(topic);
+}
+
+function localLeaveAll(clientId, topics) {
+  for (const t of topics) localLeaveTopic(t, clientId);
+  topics.clear();
+}
+
+// Inspects one outgoing client frame. Tracks phx_join / phx_leave so the
+// relay knows which rooms this client is subscribed to, and routes broadcast
+// frames directly to the other local subscribers when there are any.
+// Returns true when the frame was delivered locally (do not send upstream).
+function routeOutbound(clientId, entry, topics, text) {
+  if (typeof text !== 'string' || text.length > 64 * 1024 || text.charCodeAt(0) !== 123) return false;
+  let d;
+  try { d = JSON.parse(text); } catch (e) { return false; }
+  if (!d || typeof d !== 'object' || typeof d.topic !== 'string') return false;
+  const topic = d.topic;
+  if (d.event === 'phx_join') {
+    if (!topics.has(topic)) {
+      topics.add(topic);
+      localJoin(topic, clientId, entry);
+    }
+    return false;
+  }
+  if (d.event === 'phx_leave') {
+    localLeaveTopic(topic, clientId);
+    topics.delete(topic);
+    return false;
+  }
+  if (d.event !== 'broadcast') return false;
+  const payload = d.payload;
+  if (!payload || typeof payload !== 'object' || payload.type !== 'broadcast') return false;
+  const room = localRooms.get(topic);
+  if (!room || room.size <= 1) return false;
+  let delivered = 0;
+  for (const [cid, target] of room) {
+    if (cid === clientId) continue;
+    if (!target.alive()) continue;
+    try { target.deliver(text); delivered++; } catch (e) { /* drop for that client */ }
+  }
+  if (delivered > 0) stats.localDelivered += delivered;
+  return delivered > 0;
+}
+
 // --- HTTP long-poll transport (for networks that block WebSockets) ----------
 const pollClients = new Map(); // cid -> {upstream, queue, pending, waiter, closed, lastSeen}
 
 function createPollClient(cid, upstreamUrl) {
   const c = {
     cid,
+    clientId: 'p_' + cid,
+    topics: new Set(),
     upstream: null,
     queue: [],
     pending: [],
     waiter: null,
     closed: false,
     lastSeen: Date.now(),
+  };
+  c.entry = {
+    alive: () => !c.closed && !!c.upstream && c.upstream.readyState === WebSocket.OPEN,
+    deliver: (text) => {
+      c.queue.push(text);
+      flushPollWaiter(c);
+    },
   };
   pollClients.set(cid, c);
   let ws;
@@ -114,6 +190,7 @@ function createPollClient(cid, upstreamUrl) {
   });
   const markClosed = () => {
     c.closed = true;
+    localLeaveAll(c.clientId, c.topics);
     flushPollWaiter(c);
   };
   ws.on('close', markClosed);
@@ -193,6 +270,10 @@ function handlePollSend(req, res, u) {
     let sent = 0;
     for (const m of list) {
       if (typeof m !== 'string' || c.closed) continue;
+      if (routeOutbound(c.clientId, c.entry, c.topics, m)) {
+        sent++;
+        continue;
+      }
       if (c.upstream && c.upstream.readyState === WebSocket.OPEN) {
         try { c.upstream.send(m); sent++; } catch (e) { /* closed */ }
       } else if (c.pending.length < 128) {
@@ -272,6 +353,8 @@ function sweepPollClients() {
   const now = Date.now();
   for (const [cid, c] of pollClients) {
     if (now - c.lastSeen <= POLL_IDLE_MS) continue;
+    localLeaveAll(c.clientId, c.topics);
+    c.closed = true;
     if (c.waiter) {
       clearTimeout(c.waiter.timer);
       sendJson(c.waiter.res, 200, { ok: true, msgs: [], closed: true });
@@ -285,6 +368,8 @@ function sweepPollClients() {
 // --- WebSocket relay --------------------------------------------------------
 const wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
+let wsSeq = 0;
+
 function bridge(client, upstreamUrl) {
   const upstream = new WebSocket(upstreamUrl, {
     handshakeTimeout: 10000,
@@ -292,6 +377,14 @@ function bridge(client, upstreamUrl) {
   });
   let open = false;
   const pending = [];
+  const clientId = 'w_' + (++wsSeq);
+  const topics = new Set();
+  const entry = {
+    alive: () => client.readyState === WebSocket.OPEN,
+    deliver: (text) => {
+      if (client.readyState === WebSocket.OPEN) client.send(text);
+    },
+  };
 
   function flush() {
     if (!open) return;
@@ -303,6 +396,10 @@ function bridge(client, upstreamUrl) {
 
   client.on('message', (data, isBinary) => {
     if (DEBUG) console.log('c->u', isBinary ? 'bin' : 'txt', String(data).slice(0, 100));
+    if (!isBinary && routeOutbound(clientId, entry, topics, String(data))) {
+      // Delivered to the other local player directly; skip Supabase.
+      return;
+    }
     if (open && upstream.readyState === WebSocket.OPEN) {
       upstream.send(data, { binary: isBinary });
     } else if (pending.length < 64) {
@@ -329,6 +426,7 @@ function bridge(client, upstreamUrl) {
     closeBoth(1011, 'upstream error');
   });
   client.on('close', (code, reason) => {
+    localLeaveAll(clientId, topics);
     try { if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.close(code >= 1000 ? code : 1000, reason ? reason.toString() : ''); } catch (e) {}
   });
   client.on('error', () => {});
@@ -345,7 +443,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.method === 'GET' && (u.pathname === '/health' || u.pathname === '/')) {
-    sendJson(res, 200, { ok: true, service: 'rng-coop-relay' });
+    sendJson(res, 200, { ok: true, service: 'rng-coop-relay', localDelivered: stats.localDelivered });
     return;
   }
   if (u.pathname === '/poll/send' && req.method === 'POST') {
