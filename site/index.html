@@ -147,8 +147,8 @@
       <div class="pillar-art"><img src="media/upgrades.webp" alt="Level-up screen offering three random upgrade cards with reroll and banish options" width="1200" height="750" loading="lazy"></div>
       <div class="pillar-body">
         <h3><i>02</i>Builds come from chaos</h3>
-        <p>Forty-seven cards, five rarities, and a draft you shape with rerolls, banishes and the occasional greedy skip. Two good cards become a synergy; four become an evolution.</p>
-        <div class="pillar-meta">Railgun · Sawblade · Inferno Engine · Storm Engine</div>
+        <p>Fifty-three cards, five rarities, and a draft you shape with rerolls, banishes and the occasional greedy skip. Two good cards become a synergy; stacked pairs become an evolution.</p>
+        <div class="pillar-meta">Railgun · Sawblade · Inferno Engine · Storm Engine · Ossuary Colossus · Requiem Engine</div>
       </div>
     </article>
     <article class="pillar reveal">
@@ -198,7 +198,7 @@
       </div>
 
       <div class="patch-group">
-        <h4><i class="dot ice"></i>Still from 2.3.1 — Party Co-op &amp; relay</h4>
+        <h4><i class="dot ice"></i>Still from 2.3 — Party Co-op, relay &amp; ladder</h4>
         <div class="fixes">
           <article class="fix"><h5>Reconnect instead of ending the round</h5><p>A dropped co-op link shows a <b>RECONNECTING…</b> strip with a countdown while the run keeps going: the guest's client rejoins on its own, the host accepts it back mid-run, and the round continues. The run only ends if the link cannot be restored within 20 seconds.</p></article>
           <article class="fix"><h5>Two survivors, one arena</h5><p>The PARTY CO-OP card hosts or joins a room by 5-character code. The host simulates the 9200 × 9200 arena and streams snapshots at 12 Hz; kills, XP and levels are shared, each player drafts their own cards, and either player can change the shared speed.</p></article>
@@ -259,7 +259,7 @@
     <div class="flow-arrow" aria-hidden="true">→</div>
     <div class="flow-step reveal"><span>02</span><h4>Run and submit</h4><p>Finished runs submit automatically. Only your best score per board stays: <b>TODAY'S DAILY</b> (one board per UTC day) and <b>ALL-TIME DESCENT</b> (your best run ever). Furthest progress ranks first.</p></div>
     <div class="flow-arrow" aria-hidden="true">→</div>
-    <div class="flow-step reveal"><span>03</span><h4>Back up your save</h4><p>BACK UP SAVE uploads your save file to the cloud; RESTORE SAVE downloads it onto this device. It is the same file as a save export, so moving between home and school never costs you progress.</p></div>
+    <div class="flow-step reveal"><span>03</span><h4>Back up your save</h4><p>BACK UP SAVE uploads your save file to the cloud; RESTORE FROM CLOUD downloads it onto this device. It is the same file as a save export, so moving between home and school never costs you progress.</p></div>
   </div>
 
   <h3 class="sub-h">How the board works</h3>
@@ -282,6 +282,8 @@
     <figure class="cell reveal" data-full="media/hero.webp"><img src="media/hero.webp" alt="Siege Warden boss fight with ember lanes" loading="lazy"><figcaption><b>Siege Warden</b><span>Wave 20 · ember lanes, step out of the glow</span></figcaption></figure>
     <figure class="cell reveal" data-full="media/krampus.webp"><img src="media/krampus.webp" alt="Krampus boss fight in Frostfall Village" loading="lazy"><figcaption><b>Krampus</b><span>Winterfest boss · summons runners</span></figcaption></figure>
     <figure class="cell reveal" data-full="media/frostfall.webp"><img src="media/frostfall.webp" alt="Frostfall Village biome with pines, gifts and icefall vents" loading="lazy"><figcaption><b>Frostfall Village</b><span>Event biome · icefall vents</span></figcaption></figure>
+    <figure class="cell wide reveal" data-full="media/bloodmoon_hub.webp"><img src="media/bloodmoon_hub.webp" alt="BLOOD MOON 2026 event hub showing the Crimson Mire map, Sanguine Stag and Mire Sovereign bosses, six Blood Moon upgrades and the Enter Crimson Mire button" loading="lazy"><figcaption><b>Blood Moon hub</b><span>October event · Crimson Mire · six cards</span></figcaption></figure>
+    <figure class="cell wide reveal" data-full="media/crimson_mire.webp"><img src="media/crimson_mire.webp" alt="Crimson Mire arena during Blood Moon with the survivor firing at zombies under a red wash" loading="lazy"><figcaption><b>Crimson Mire</b><span>Blood Moon biome · red wash, bone rings</span></figcaption></figure>
     <figure class="cell reveal" data-full="media/upgrades.webp"><img src="media/upgrades.webp" alt="Three-card upgrade draft" loading="lazy"><figcaption><b>Level-up draft</b><span>Three cards, one choice</span></figcaption></figure>
     <figure class="cell reveal" data-full="media/skilltree.webp"><img src="media/skilltree.webp" alt="Skill tree screen with Offense, Defense, Utility, Chaos and Descent tabs and a Souls balance" loading="lazy"><figcaption><b>Skill tree</b><span>140 nodes · five branches</span></figcaption></figure>
     <figure class="cell reveal" data-full="media/ashyard.webp"><img src="media/ashyard.webp" alt="Ash Yard enemy gallery" loading="lazy"><figcaption><b>Bestiary</b><span>Discoveries persist forever</span></figcaption></figure>
@@ -301,7 +303,7 @@
     <div class="fact"><b>10 + 5×(n−1)</b><span>kills needed to clear wave <i>n</i> — wave 20 asks for 105</span></div>
     <div class="fact"><b>1.6s → 0.24s</b><span>spawn interval, shrinking 5.5% every wave</span></div>
     <div class="fact"><b>+12% → +19%</b><span>compounding zombie HP per wave, faster after 20</span></div>
-    <div class="fact"><b>3 → 200</b><span>zombies alive at once, plus a 400-bullet budget</span></div>
+    <div class="fact"><b>36 → 200</b><span>zombies alive at once (30 + 6 per wave, capped at 200), plus a 400-bullet budget</span></div>
   </div>
 </section>
 
@@ -323,16 +325,20 @@
     <div class="mod"><b>Volatile</b><span>From wave 11 — explodes on death for 26 in a 105 radius. Don't kill it in your face.</span></div>
     <div class="mod"><b>Hive</b><span>From wave 14 — splits into two runners on death. Make room before you swing.</span></div>
     <div class="mod"><b>Plated</b><span>From wave 16 — front shield arc. Flank it or bring Sunder Rounds.</span></div>
+    <div class="mod"><b>Frenzied</b><span>From wave 21 — below half health it gains +45% speed and +30% damage. Finish it or get clear.</span></div>
   </div>
+  <p class="lab-note">From wave 11, an eligible elite has a 42% chance to roll one modifier, capped at 6 modified spawns per wave.</p>
 
   <h3 class="sub-h">Bosses</h3>
   <div class="boss-grid">
-    <article class="boss reveal"><div class="boss-top"><h4>Alpha Brute</h4><span>Wave 10 · 30 · 50…</span></div><div class="hpbar"><i style="width:65%"></i></div><p><b>1500 HP</b> — slams every 4.2s after a 1s telegraph: 35 damage, 155 radius. Step out of the red ring.</p></article>
-    <article class="boss reveal"><div class="boss-top"><h4>Siege Warden</h4><span>Wave 20 · 40 · 60…</span></div><div class="hpbar"><i style="width:78%"></i></div><p><b>1800 HP</b> — lays up to 2 ember lanes on a 1.5s warning. The glow is the tell, not the damage.</p></article>
-    <article class="boss event reveal"><div class="boss-top"><h4>Krampus</h4><span>Winterfest · wave 10</span></div><div class="hpbar"><i style="width:82%"></i></div><p><b>1900 HP</b> — ground slam plus a pack call: 4 runners every 8s. Clear the gremlins, then the goat.</p></article>
-    <article class="boss event reveal"><div class="boss-top"><h4>Frost Monarch</h4><span>Winterfest · wave 20</span></div><div class="hpbar"><i style="width:100%"></i></div><p><b>2300 HP</b> — ice lanes, a 3-shot fan volley and a close-range nova. Strafe first, then get inside it.</p></article>
-    <article class="boss event reveal"><div class="boss-top"><h4>Sanguine Stag</h4><span>Blood Moon · wave 10</span></div><div class="hpbar"><i style="width:84%"></i></div><p><b>1950 HP</b> — antler lanes plus a pack call: 3 runners every 9s. Sidestep the lanes, then thin the runners.</p></article>
-    <article class="boss event reveal"><div class="boss-top"><h4>Mire Sovereign</h4><span>Blood Moon · wave 20</span></div><div class="hpbar"><i style="width:100%"></i></div><p><b>2350 HP</b> — a player-centred blood ring, a 5-shot fan volley and stalker summons. Below half health it speeds up and widens both.</p></article>
+    <article class="boss reveal"><div class="boss-top"><h4>Alpha Brute</h4><span>Wave 10 · 50 · 80…</span></div><div class="hpbar"><i style="width:36%"></i></div><p><b>1500 HP</b> — slams every 4.2s after a 1s telegraph: 35 damage, 155 radius. Step out of the red ring.</p></article>
+    <article class="boss reveal"><div class="boss-top"><h4>Siege Warden</h4><span>Wave 20 · 60 · 90…</span></div><div class="hpbar"><i style="width:43%"></i></div><p><b>1800 HP</b> — lays up to 2 ember lanes on a 1.5s warning. The glow is the tell, not the damage.</p></article>
+    <article class="boss reveal"><div class="boss-top"><h4>The Bellkeeper</h4><span>Wave 30 · 70 · 100…</span></div><div class="hpbar"><i style="width:62%"></i></div><p><b>2600 HP</b> — toll rings with a quiet centre, plus censer summons. Below half health the rings tighten and the censers come faster.</p></article>
+    <article class="boss reveal"><div class="boss-top"><h4>The Hollow Sun</h4><span>Wave 40 · Act IV boss</span></div><div class="hpbar"><i style="width:100%"></i></div><p><b>4200 HP</b> — three expanding rings, a spinning solar volley and stalker summons. It shifts phase at two-thirds and one-third health.</p></article>
+    <article class="boss event reveal"><div class="boss-top"><h4>Krampus</h4><span>Winterfest · wave 10</span></div><div class="hpbar"><i style="width:45%"></i></div><p><b>1900 HP</b> — ground slam plus a pack call: 4 runners every 8s. Clear the gremlins, then the goat.</p></article>
+    <article class="boss event reveal"><div class="boss-top"><h4>Frost Monarch</h4><span>Winterfest · wave 20</span></div><div class="hpbar"><i style="width:55%"></i></div><p><b>2300 HP</b> — ice lanes, a 3-shot fan volley and a close-range nova. Strafe first, then get inside it.</p></article>
+    <article class="boss event reveal"><div class="boss-top"><h4>Sanguine Stag</h4><span>Blood Moon · wave 10</span></div><div class="hpbar"><i style="width:46%"></i></div><p><b>1950 HP</b> — antler lanes plus a pack call: 3 runners every 9s. Sidestep the lanes, then thin the runners.</p></article>
+    <article class="boss event reveal"><div class="boss-top"><h4>Mire Sovereign</h4><span>Blood Moon · wave 20</span></div><div class="hpbar"><i style="width:56%"></i></div><p><b>2350 HP</b> — a player-centred blood ring, a 5-shot fan volley and stalker summons. Below half health it speeds up and widens both.</p></article>
   </div>
 </section>
 
@@ -341,13 +347,15 @@
   <div class="sec-head">
     <p class="eyebrow"><span>09</span> Arenas</p>
     <h2>One roll decides<br>where you fight.</h2>
-    <p class="sec-lead">The biome is chosen at the start of a run and never changes. Learn the vents and the arena stops being a second enemy.</p>
+    <p class="sec-lead">The biome is chosen at the start of a run — and only a Gate can change it. Learn the vents and the arena stops being a second enemy.</p>
   </div>
   <div class="biome-grid">
     <article class="biome reveal"><img src="media/combat.webp" alt="Frostline arena, cold blue floor and border" loading="lazy"><div class="biome-body"><span class="wt">Roll weight 70</span><h4>Frostline</h4><p>The default arena. Cold blue floor, clean sightlines, no hazards — all pressure comes from the horde.</p></div></article>
     <article class="biome reveal"><img src="media/ashyard.webp" alt="Ash Yard arena with warm ember palette" loading="lazy"><div class="biome-body"><span class="wt">Roll weight 30</span><h4>Ash Yard</h4><p>Warm ember palette and six ember vents: one fires every 6s with a 1s telegraph for 14 damage. Watch the ring, not the crowd.</p></div></article>
     <article class="biome event reveal"><img src="media/frostfall.webp" alt="Frostfall Village biome with snow, pines and gifts" loading="lazy"><div class="biome-body"><span class="wt">Winterfest only</span><h4>Frostfall Village</h4><p>Snow, pines, gift piles and lanterns — plus icefall vents every 5.8s for 16 damage. 37.5% of event rolls, or guaranteed from the event hub.</p></div></article>
     <article class="biome event reveal"><div class="biome-art" style="aspect-ratio:16/9;background:radial-gradient(circle at 50% 35%,#7a1f24 0%,#2a0d10 55%,#140b0d 100%)"></div><div class="biome-body"><span class="wt">Blood Moon only</span><h4>Crimson Mire</h4><p>Bone-white trees, bones and a red wash over Bone Orchard's palette — plus bone-ring totems that telegraph for 1.25s and sweep outward for 16 damage. 37.5% of event rolls, or guaranteed from the event hub.</p></div></article>
+    <article class="biome gate reveal"><div class="biome-art" style="aspect-ratio:16/9;background:radial-gradient(circle at 50% 35%,#3a3426 0%,#1c1810 55%,#0f0d09 100%)"></div><div class="biome-body"><span class="wt">Gate only · weight 40</span><h4>Bone Orchard</h4><p>Bone-white trees and bones over a pale floor. Bone-ring totems telegraph for 1.25s, then sweep outward for 16 damage.</p></div></article>
+    <article class="biome gate reveal"><div class="biome-art" style="aspect-ratio:16/9;background:radial-gradient(circle at 50% 35%,#3a2450 0%,#1c1228 55%,#0d0914 100%)"></div><div class="biome-body"><span class="wt">Gate only · weight 40</span><h4>The Hive</h4><p>A violet nest with five spore pods: each telegraphs for 0.9s, erupts for 10 damage in a 90 radius, and spits out runners.</p></div></article>
   </div>
 </section>
 
@@ -383,9 +391,9 @@
   </div>
 
   <div class="gates">
-    <div class="gate-card"><h4>The Gate</h4><p>After every boss at waves 10, 20 and 30 the run pauses for a three-route choice. One road is always safe. The other two trade risk for Souls and a Boon — a free Rare card, extra rerolls, a head start.</p></div>
+    <div class="gate-card"><h4>The Gate</h4><p>After every boss at waves 10, 20 and 30 the run pauses for a three-route choice. One road is always safe. The other two trade risk for Souls and a Boon — a free card, extra rerolls, a shield or a revive. Each route also sets the next Act's biome, including the Gate-only Bone Orchard and The Hive.</p></div>
     <div class="gate-card"><h4>10 Contracts</h4><p>Bloodrush, Iron Horde, Open Season, Thin Rations, Emberfall, Boss's Due, Swarm, Famine, Golden Hunt and Blood Debt. Each rewrites one visible rule of the run and pays a Soul bonus for taking it.</p></div>
-    <div class="gate-card"><h4>Daily &amp; Endless</h4><p>A date-seeded Daily with streaks, a 90-day archive of past Dailies and local records, plus Endless past wave 40 once you've cleared Act IV. Threat level climbs the further you push.</p></div>
+    <div class="gate-card"><h4>Daily &amp; Endless</h4><p>A date-seeded Daily with streaks, a 90-day archive of past Dailies and local records, plus Endless past wave 40 once you've cleared Act IV — waves keep scaling and the boss rotation cycles.</p></div>
   </div>
 </section>
 
@@ -416,18 +424,19 @@
       <thead><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th><th>Touch</th></tr></thead>
       <tbody>
         <tr><td>Move</td><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows</td><td>Left stick</td><td>Drag anywhere</td></tr>
-        <tr><td>Take card</td><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / click</td><td>D-pad / A</td><td>Tap a card</td></tr>
-        <tr><td>Reroll</td><td><kbd>R</kbd></td><td>Right bumper</td><td>Reroll button</td></tr>
-        <tr><td>Banish</td><td><kbd>B</kbd></td><td>Left trigger</td><td>Banish button</td></tr>
-        <tr><td>Skip → heal 20%</td><td><kbd>H</kbd></td><td>Y</td><td>Heal button</td></tr>
-        <tr><td>Skip → 25% XP</td><td><kbd>X</kbd></td><td>X</td><td>XP button</td></tr>
-        <tr><td>Pause</td><td><kbd>Esc</kbd></td><td>Start</td><td>Pause button</td></tr>
-        <tr><td>Game speed</td><td><kbd>T</kbd> 1× / 2× / 3× / 5×</td><td>Select</td><td>Speed button</td></tr>
+        <tr><td>Take card</td><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / click</td><td>—</td><td>Tap a card</td></tr>
+        <tr><td>Reroll</td><td><kbd>R</kbd></td><td>—</td><td>Reroll button</td></tr>
+        <tr><td>Banish</td><td><kbd>B</kbd></td><td>—</td><td>Banish button</td></tr>
+        <tr><td>Skip → heal 20%</td><td><kbd>H</kbd></td><td>—</td><td>Heal button</td></tr>
+        <tr><td>Skip → 25% XP</td><td><kbd>X</kbd></td><td>—</td><td>XP button</td></tr>
+        <tr><td>Pause</td><td><kbd>Esc</kbd></td><td>B</td><td>Pause button</td></tr>
+        <tr><td>Game speed</td><td><kbd>T</kbd> 1× / 2× / 3× / 5×</td><td>—</td><td>Speed button</td></tr>
       </tbody>
     </table>
     <div class="ctrl-notes">
       <div><b>There is no fire button.</b><p>Targeting and shooting are automatic. Positioning is the whole game.</p></div>
-      <div><b>Accessibility built in.</b><p>Screen shake, flash and damage-number toggles, colour-blind-safe rarity shapes, remappable inputs, low-end mode for weaker devices, and a full touch layout.</p></div>
+      <div><b>Accessibility built in.</b><p>Screen shake and damage-number toggles, high contrast outlines, reduced motion, signal mode (labels and shapes, not colour), low-end mode for weaker devices, and a full touch layout.</p></div>
+      <div><b>Gamepad basics.</b><p>Left stick moves and B pauses; focused menus navigate with D-pad + A. Draft picks and game speed are keyboard, touch or click.</p></div>
       <div><b>5× speed is earned.</b><p>Buy Temporal Rush in the Rebirth shop to unlock the fastest option for farming waves.</p></div>
     </div>
   </div>
