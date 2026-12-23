@@ -1531,7 +1531,7 @@ func _type_weight(key: String, d: Dictionary) -> float:
 	if growth > 0.0:
 		w *= 1.0 + growth * float(maxi(0, wave - int(d.get("from_wave", 1))))
 	var biome_id := String(GameState.run.get("biome", "frostline"))
-	if biome_id in ["bone_orchard", "crimson_mire"] and key in ["censer", "stalker"]:
+	if (biome_id == "bone_orchard" or biome_id == "crimson_mire") and (key == "censer" or key == "stalker"):
 		w *= 1.8
 	elif biome_id == "the_hive" and key in ["stalker", "censer", "shrieker"]:
 		w *= 1.6

@@ -1,6 +1,6 @@
 # RNG Zombie Survivors
 
-**Version 2.3.1 - Party Co-op**
+**Version 2.4.0 - Blood Moon**
 
 RNG Zombie Survivors is a fast, top-down survival game built around random upgrade cards, weapon evolutions, permanent Soul upgrades and rebirth. You move, the gun aims and fires itself, and every level-up turns into a choice between three random cards. The run is now a four-Act Descent: clear wave 40 to win, take a Gate route and Contract after each boss, or keep going into Endless. Souls you bank make the next run stronger. The game is fully playable offline; an optional online layer adds a global Daily/Descent ladder, cloud save backup and two-player Party Co-op through Supabase.
 
@@ -20,7 +20,7 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 - [Enemies, elites and bosses](#enemies-elites-and-bosses)
 - [Biomes and hazards](#biomes-and-hazards)
 - [Souls, the skill tree and rebirth](#souls-the-skill-tree-and-rebirth)
-- [Winterfest](#winterfest)
+- [Seasonal events](#seasonal-events)
 - [Settings and accessibility](#settings-and-accessibility)
 - [Saving and progress](#saving-and-progress)
 - [Online leaderboards and cloud save](#online-leaderboards-and-cloud-save)
@@ -36,7 +36,7 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 
 | | |
 | --- | --- |
-| **Release** | v2.3.1 - Party Co-op |
+| **Release** | v2.4.0 - Blood Moon |
 | **Engine** | Godot 4.7, GDScript |
 | **Renderer** | GL Compatibility |
 | **Targets** | Web export (`build/web/`), desktop builds from the same project, touch/mobile layout |
@@ -76,11 +76,11 @@ Notes:
 
 ## The run loop
 
-1. Start a run from the main menu. A biome is rolled once for the whole run (Frostfall Village is event-only).
+1. Start a run from the main menu. A biome is rolled once for the whole run (Frostfall Village and Crimson Mire are event-only).
 2. Zombies spawn in a ring around the player. Your weapon auto-targets and auto-fires.
 3. Kills fill a wave quota. When the quota is met the HUD shows **WAVE CLEAR**, and after about one second the next wave starts.
 4. Dead zombies drop XP gems. Filling the XP bar pauses the game and offers three cards; pick one, and the run continues.
-5. Every 10th wave is a boss. Bosses use telegraphed attacks and drop a chest (or Winterfest gifts during the event).
+5. Every 10th wave is a boss. Bosses use telegraphed attacks and drop a chest (or event gifts during a live season).
 6. Touching a zombie or a hostile hazard deals damage and starts a short invincibility window. Armor, shields, regeneration and revives extend the run.
 7. When HP reaches zero the run ends and the results screen shows the wave, kills, boss/golden counts, the damage breakdown and the Souls earned.
 8. Spend Souls on the permanent skill tree, buy rebirth upgrades with Rebirth Points, then start again.
@@ -113,11 +113,13 @@ Elites can roll one modifier: **Volatile** (from wave 11, explodes on death), **
 
 ### Boss rotation
 
-Outside Winterfest: `Alpha Brute -> Siege Warden -> Alpha Brute -> Siege Warden ...`
+Outside an event: `Alpha Brute -> Siege Warden -> Bellkeeper -> Hollow Sun` (then Endless cycles `Alpha Brute -> Siege Warden -> Bellkeeper`).
 
-During Winterfest: `Krampus -> Frost Monarch -> Alpha Brute -> Siege Warden -> Krampus ...`
+During Winterfest: `Krampus -> Frost Monarch -> Bellkeeper -> Hollow Sun`.
 
-So an event run meets Krampus at wave 10, the Frost Monarch at wave 20, then rejoins the normal rotation at waves 30 and 40.
+During Blood Moon: `Sanguine Stag -> Mire Sovereign -> Bellkeeper -> Hollow Sun`.
+
+So an event run meets the season's two bosses at waves 10 and 20, then shares the Bellkeeper and Hollow Sun finale at waves 30 and 40.
 
 ---
 
@@ -133,7 +135,7 @@ So an event run meets Krampus at wave 10, the Frost Monarch at wave 20, then rej
 
 ### Offer rules
 
-- Every level offers **3 cards** from the eligible pool. A card is eligible if it is not banished, has not hit its max stacks, its prerequisite upgrades are owned, and (for event cards) Winterfest is live.
+- Every level offers **3 cards** from the eligible pool. A card is eligible if it is not banished, has not hit its max stacks, its prerequisite upgrades are owned, and (for event cards) the card's season is live.
 - **Rarity** is rolled per offered card. Base weights are Common 60, Uncommon 25, Rare 10, Epic 4, Legendary 1. Each rarity has a power multiplier: 1.0x, 1.5x, 2.25x, 3.5x, 6.0x. A Legendary Hollow Points gives +18 damage instead of the Common +3.
 - **Luck** shifts those weights upward for higher rarities. Per point of Luck the high-rarity weights are multiplied by about +4% (Uncommon), +7% (Rare), +10% (Epic) and +15% (Legendary).
 - **Chest drafts** are boosted: rarity weights are multiplied by 0.35 / 1 / 2 / 3.5 / 6 from Common to Legendary, so a chest card is far more likely to be Rare or better. Chests also pay bonus Souls.
@@ -145,7 +147,7 @@ So an event run meets Krampus at wave 10, the Frost Monarch at wave 20, then rej
 
 ## Cards, rarities and build-craft
 
-There are **27 base cards**, **4 evolution cards** and **6 Winterfest cards**. Base cards can appear at any rarity; evolution cards are always shown as gold EVOLUTION cards and are limited to one copy.
+There are **27 base cards**, **4 evolution cards**, **6 Winterfest cards** and **6 Blood Moon cards**. Base cards can appear at any rarity; evolution cards are always shown as gold EVOLUTION cards and are limited to one copy. Event cards only enter the draft while their season is live.
 
 ### Base card pool
 
@@ -232,7 +234,7 @@ Synergies are automatic: own both listed upgrades and the bonus applies for the 
 
 ### Build Codex
 
-The Build Codex is the collection board, opened from the main menu or the results screen. It has four tabs: **SYNERGIES**, **EVOLUTIONS**, **BESTIARY** and **WINTERFEST**. Locked entries show their missing prerequisites or silhouette instead of the effect. Discovery state is permanent and merges into old saves.
+The Build Codex is the collection board, opened from the main menu or the results screen. It has seven tabs: **SYNERGIES**, **EVOLUTIONS**, **BESTIARY**, **WINTERFEST**, **BLOOD MOON**, **AWARDS** and **DESCENT**. Locked entries show their missing prerequisites or silhouette instead of the effect. Discovery state is permanent and merges into old saves.
 
 ---
 
@@ -262,8 +264,12 @@ All values are base values at the enemy's debut wave, before wave scaling. The B
 | **Siege Warden** | Normal waves 20, 40, 60... | 1800 | 22 | Ember lanes every 7 seconds: 1.5 second telegraph, 3 second duration, 16 damage, 120 width, up to 2 lanes. Step out of the glow. |
 | **Krampus** | Winterfest slot 1 (wave 10, then 50...) | 1900 | 24 | Ground slam plus a pack call: summons 4 runners every 8 seconds. Dodge the slam, then clear the gremlins. |
 | **Frost Monarch** | Winterfest slot 2 (wave 20, then 60...) | 2300 | 26 | Ice lanes (6.5 second cooldown, 1.4 second telegraph, 2.6 second duration, 18 damage, 110 width, up to 2 lanes), a 3-shot fan volley every 5.2 seconds at 280 projectile speed, and a close-range frost nova. Strafe the lanes and volley, then close in. |
+| **Sanguine Stag** | Blood Moon slot 1 (wave 10, then 50...) | 1950 | 24 | Antler lanes (6 second cooldown, 1.1 second telegraph, 2.4 second duration, 16 damage, 100 width) plus a pack call: summons 3 runners every 9 seconds. Sidestep the lanes, then thin the runners. |
+| **Mire Sovereign** | Blood Moon slot 2 (wave 20, then 60...) | 2350 | 26 | A player-centred blood ring (6 second cooldown, 1.2 second telegraph, 1.1 second expand, 230 radius, 40 band, 20 damage), a 5-shot fan volley every 4.8 seconds at 300 projectile speed, and 2 stalkers every 11 seconds. Below half health it speeds up, widens the volley to 7 and calls 3 stalkers. Leave the ring, weave the volley, break the stalkers. |
+| **Bellkeeper** | Waves 30, 70... | 2600 | 22 | Toll rings (6.5 second cooldown, 1.15 second telegraph, 60 inner / 540 outer, 42 band, 22 damage) and 3 censers every 12 seconds. Stand in the bell's quiet centre, then break the censers. |
+| **Hollow Sun** | Wave 40, then Endless | 4200 | 28 | Three expanding rings (5.2 second cooldown, 18 damage each), a spinning solar volley (4.5 second cooldown, 5 shots, 12 damage) and stalker summons every 10 seconds. Read the pinwheel, then step between the volley. |
 
-Bosses spawn at the start of their wave and always drop a chest (or Winterfest gifts during the event). Their first defeat during Winterfest also pays a one-time **+80 Souls** collection reward.
+Bosses spawn at the start of their wave and always drop a chest (or event gifts during a live season). Their first defeat during a live season also pays a one-time **+80 Souls** reward.
 
 ### Elite modifiers
 
@@ -286,10 +292,11 @@ The biome is chosen once at the start of a run and does not change. Hazards are 
 | **Frostline** | 70 | Cold blue floor and border; the default arena. | None |
 | **Ash Yard** | 30 | Warm ember palette. | Ember vents: 6 vents, one every 6 seconds, 1 second telegraph, 0.6 seconds active, 14 damage, 62 radius. |
 | **Frostfall Village** | 60 (Winterfest only) | Snow, pines, gift piles, lanterns, Santa hats and a festive palette. | Icefall vents: 6 vents, every 5.8 seconds, 1.05 second telegraph, 0.55 seconds active, 16 damage, 66 radius. |
+| **Crimson Mire** | 60 (Blood Moon only) | Bone-white trees, bones and a red wash; reuses Bone Orchard's palette and language. | Bone rings: 3 totems, 16 damage, 1.25 second telegraph, 1.6 second expand, 34 band. |
 
 Ash Yard and Frostfall vents are telegraphed with a glowing ring before they fire. Standing in the ring when it triggers deals damage; there is no knockback, so you can walk out.
 
-During Winterfest, all three biomes are in the pool (70 + 30 + 60 = 160 weight), so a naturally rolled event run has a 37.5% chance of Frostfall Village. **ENTER FROSTFALL** from the event hub forces a guaranteed Frostfall run.
+During Winterfest, all three biomes are in the pool (70 + 30 + 60 = 160 weight), so a naturally rolled event run has a 37.5% chance of Frostfall Village. **ENTER FROSTFALL** from the event hub forces a guaranteed Frostfall run. During Blood Moon the same three-biome pool gives Crimson Mire the same 37.5% chance, and **ENTER CRIMSON MIRE** forces a guaranteed Crimson Mire run.
 
 ---
 
@@ -387,12 +394,15 @@ The UI also shows a combined global multiplier (damage, HP, XP and Souls product
 
 ---
 
-## Winterfest
+## Seasonal events
 
-**Winterfest** is a date-gated seasonal event that runs **December 1 through January 6 (local time)** every year.
+Seasons are date-gated events driven by one data registry in `data/seasonal.gd`. One season is active at a time, on local time; outside its window its content is hidden, not deleted. The main menu shows the seasonal banner and countdown, the run HUD shows a season tag, and the event hub explains the live season (or the next one to open) and shows your local record for it: track progress or badge + title, best wave and cards collected.
 
-- The main menu shows the seasonal banner and a countdown. The run HUD shows the days remaining.
-- The event hub explains the event and offers **ENTER FROSTFALL**, which starts a guaranteed Frostfall Village run.
+### Winterfest
+
+**Winterfest** runs **December 1 through January 6 (local time)** every year.
+
+- The event hub offers **ENTER FROSTFALL**, which starts a guaranteed Frostfall Village run.
 - **Frostfall Village** adds snow, pines, gift piles, lanterns, Santa hats and telegraphed icefall vents.
 - **Krampus** and the **Frost Monarch** take the first two boss slots in event runs. Their first defeats each pay **+80 Souls**.
 - **Winter gift chests** replace normal boss chests during event runs. Gifts are tracked in the save and the event hub.
@@ -412,9 +422,39 @@ The UI also shows a combined global multiplier (damage, HP, XP and Souls product
 | Frostbite Tips | Rare | 2 | +1 cryo, +2.5% slow, +3% range |
 | Holiday Spirit | Epic | 2 | +6% damage, +0.2 regen, +12 max HP |
 
+### Blood Moon
+
+**Blood Moon** runs **October 1 through October 31 (local time)** every year.
+
+- The event hub offers **ENTER CRIMSON MIRE**, which starts a guaranteed Crimson Mire run.
+- **Crimson Mire** reuses Bone Orchard's palette and language: bone-white trees, bones, a red wash and bone-ring totems, with ember drift in the ambient overlay.
+- **Sanguine Stag** and **Mire Sovereign** take the first two boss slots in event runs. Their first defeats each pay **+80 Souls**.
+- **Blood gift chests** replace normal boss chests during event runs. Gifts are tracked in the save and the event hub.
+- **Six Blood Moon cards** are added to the draft pool while the event is live, each capped at 2 stacks. All require at least Rare; Blood Moon Blessing requires Epic.
+- Collecting **3 unique Blood Moon cards** across event runs pays a one-time **+120 Souls** collection reward.
+- **Event track:** six steps - enter the Crimson Mire, defeat the Sanguine Stag, defeat the Mire Sovereign, clear Act II in the Crimson Mire, collect 3 Blood Moon cards, open 3 Blood gifts. Each step pays Souls once; finishing the track pays the **BLOOD MOON** badge, the **Mirewalker** title and **+200 Souls** once. No reward grants permanent stats.
+- The Codex gains a **BLOOD MOON** tab with card collection, boss badges and collection reward state.
+- When the event is off, the event cards are filtered out and Crimson Mire does not roll. The event hub and BLOOD MOON tab stay visible; the hub's ENTER CRIMSON MIRE button is disabled and reads RETURNS OCT 1, and the tab reads OFF SEASON.
+- Blood Moon has **no event rule**: after the content playtests there was no clear, readable twist that did not duplicate a mechanic or stack a hidden modifier with Contracts/Threat (roadmap revision 19).
+
+### Blood Moon cards
+
+| Card | Min rarity | Max stacks | Effect per stack |
+| --- | --- | ---: | --- |
+| Blood Tithe | Rare | 2 | +0.25 HP per kill, +10 max HP |
+| Crimson Edge | Rare | 2 | +2% crit chance, +10% crit damage |
+| Rot Bloom | Rare | 2 | +2 burn damage per second, +2% slow on hit |
+| Grave Tide | Rare | 2 | +0.25 shockwave power, +1 Armor |
+| Night Hunt | Rare | 2 | +4% move speed, +4% fire rate |
+| Blood Moon Blessing | Epic | 2 | +6% damage, +6% Soul gain, +0.15 HP per second regeneration |
+
+### Season records
+
+Season records are local only and stored in the save's season blocks (`winterfest`, `blood_moon`). Each season tracks runs, gifts, defeated bosses, cards found, collection claimed, best run (wave, act, Souls, cleared), best wave in its biome, track progress, badge and title. The profile's **SEASONS** section shows badge/title + track, best run and Codex completion per season. Old saves backfill the new keys with defaults; Winterfest progress and old badges are untouched.
+
 ### Testing the window
 
-`--event` forces the event live and `--no-event` forces it offline, regardless of the date. `--eventmenu` opens the event hub, and `--eventfest` runs the event capture scenario.
+`--date YYYY-MM-DD` drives the seasonal clock, `--event` forces Winterfest live, `--event=<id>` forces a named season and `--no-event` forces every season off, regardless of the date. `--eventmenu` opens the event hub, `--eventfest` runs the Winterfest scenario, `--eventmoon` runs the Blood Moon scenario end to end, and `--season` proves both windows on their boundaries, one season at a time, with no leak into normal runs or the other season.
 
 ---
 
@@ -493,7 +533,7 @@ Progress stored in the save:
 - Highest wave, career kills/bosses/goldens/runs, total Souls earned, play time
 - Life Souls and life best wave (used for prestige gain)
 - Discovered synergies, evolutions and enemies
-- Winterfest state: runs, gifts, defeated event bosses, collection claimed
+- Season state per season (`winterfest`, `blood_moon`): runs, gifts, defeated event bosses, cards found, collection claimed, best run, track progress, badge and title (Winterfest keeps its legacy `event_cards_found` list)
 - `tutorial_seen` (the first-run briefing only shows once)
 - Settings, including volumes, shake, damage numbers, fullscreen, auto-restart, low-end mode and the Auto-Pick priority list
 
@@ -568,10 +608,10 @@ The game is a small Godot 4 project with a thin scene layer and most logic in sc
 | `scripts/game/arena.gd`, `hazard_field.gd`, `spatial_grid.gd`, `entity_art.gd` | Arena drawing, biome hazards, the 140-unit targeting grid, procedural art |
 | `scripts/ui/` | Main menu, HUD, draft, pause, death, skill tree, rebirth, settings, codex, event hub, touch controls, tutorial and credits |
 | `data/balance.gd` | Every tuning constant: stats, caps, waves, cards, synergies, biomes, Souls, themes |
-| `data/upgrade_database.gd` | 27 base cards, 4 evolutions, 6 event cards, rarity weights and card text |
+| `data/upgrade_database.gd` | 27 base cards, 4 evolutions, 6 Winterfest cards, 6 Blood Moon cards, rarity weights and card text |
 | `data/skill_tree_database.gd` | 140-node, 5-branch permanent tree, prerequisites, costs and effects |
 | `data/rebirth_database.gd` | 12 rebirth upgrades |
-| `data/seasonal.gd` | Winterfest window, countdown, biome gating and test overrides |
+| `data/seasonal.gd` | Season registry: windows, palettes, biomes, bosses, cards, rewards, track, countdown and test overrides |
 | `data/credits.gd` | Public links and music credits |
 | `autoload/game_state.gd` | Run lifecycle, offers, card application, stats, Souls, rebirth |
 | `autoload/save_manager.gd` | JSON load/save, defaults merge, backup fallback |
@@ -648,7 +688,7 @@ The debug harness is dev-only and only spins up when a capture flag is supplied.
 | `--lobby` | Main-menu page, settings and records gate |
 | `--meta` | Meta screens, records, and the lobby's promised start wave vs. the real one (also prints `META_START_WAVE`) |
 | `--tree` | Deep Constellation gate: the 140-node budget, the frozen legacy costs, bulk-buy exactness, old-rank preservation, the new effect hooks, and the five-tab tree screen building |
-| `--codex` | Six-tab Codex render and navigation gate |
+| `--codex` | Seven-tab Codex render and navigation gate |
 | `--descent` | Four-Act run, boss guard, clear and victory buttons |
 | `--gates` | Gate routes, Contract/Boons, responsive layout (add `--touch` for compact) |
 | `--contract` | All 10 Contracts, effects and Gate rewards (optional `--contract <id>`) |
@@ -678,9 +718,13 @@ The debug harness is dev-only and only spins up when a capture flag is supplied.
 | `--boss` | Boss scenario capture |
 | `--profile` | Profile overlay render and badge gate (add `--profile-small --touch` for the compact layout) |
 | `--achievements` | Achievement unlock, backfill and toast-coalescing gate |
-| `--eventmenu` | Open the Winterfest event hub |
+| `--eventmenu` | Open the seasonal event hub |
 | `--eventfest` | Winterfest scenario capture |
-| `--event` / `--no-event` | Force the seasonal window on or off |
+| `--eventmoon` | Blood Moon scenario: Crimson Mire, both bosses, six cards, track, badge + title |
+| `--season` | Season window matrix, one-at-a-time sweep, leak checks and Winterfest parity |
+| `--date <YYYY-MM-DD>` | Test clock for the seasonal window |
+| `--event` / `--event=<id>` / `--no-event` | Force Winterfest, a named season, or every season off |
+| `--biome <id>` | Force the next run's biome (test harnesses) |
 | `--test-save` | Use an isolated test save file |
 | `--seed <n>` | Fixed seed for reproducible runs |
 
@@ -765,9 +809,23 @@ Dates are intentionally omitted; each milestone ships when it is readable, stabl
 | **2.0.0** | Living Game (offline) | Save export/import with a checksum and a .bak safety copy; versioned challenge codes; a local Daily archive of past UTC dates and their bests; a LIVING GAME card in the lobby. No account, no server, no network. |
 | **2.1.0** | Deep Constellation | The skill tree grows from 3 branches (72 nodes) to 5 (140 nodes, 1,000+ ranks): Chaos and Descent join Offense, Defense and Utility, each with two keystones. Bulk buy (1x / 5x / Max) and quick branch navigation. The legacy 72 nodes keep their ranks and costs. |
 | **Online** | Online Ladder | Optional Supabase layer: global Today's Daily and All-Time Descent leaderboards, automatic run submission, device-key identity with editable name, cloud save backup/restore, live presence stats and the lobby ONLINE LADDER panel. Local play remains fully offline-capable. |
+| **2.4.0** | Blood Moon | Reusable season framework (registry, one active season, leak tests) with Winterfest parity; Blood Moon (Oct 1-31): Crimson Mire biome, Sanguine Stag and Mire Sovereign bosses, six event cards, blood gifts, six-step event track, BLOOD MOON Codex tab, badge + Mirewalker title, local season records and old-save backfill. |
 | **2.3.1** | Guest link fix | Mid-run reconnect grace (20 s) instead of ending the guest's round on a link hiccup: `RECONNECTING...` strip with countdown, host re-accepts the same guest mid-run, 12 s pausable guest-silence watchdog, poll timeout/cancel retries with channel epochs, idle long-poll while joining, backup-relay switch, lag-aware guest position reconciliation. `tests/coop_lag_gate.ps1` (slow/stalling proxy, WebSockets refused). |
 | **2.3.0** | Party Co-op + Relay | Two-player online co-op on the 9200 x 9200 arena, co-op relay (`relay/server.js`) for school filters, HTTPS long-poll fallback, local room shortcut, shared speed sync. |
 | **2.2.0** | Party Co-op | Two-player online co-op over Supabase Realtime rooms: PARTY CO-OP lobby card (host a room, join by 5-character code, ready up, start), host-authoritative snapshots, partner body and party HUD with link latency, shared XP with per-player card drafts, partner targeting/revives, run-over delivery. Arena doubled to 9200 x 9200 for two. Skill tree screen FPS fix (draw-call batching, repaint only on change). |
+
+### v2.4.0 - Blood Moon
+
+The second seasonal event, built on a reusable season framework rather than a Winterfest fork.
+
+- **Season framework.** `data/seasonal.gd` is now a registry: each season carries its window, palette, biome, bosses, cards, rewards, Codex tab, ambient overlay, overlay copy, track and an optional rule. One season is active at a time; `featured_id()` picks the live season or the next to open. Winterfest is expressed as data in the registry and keeps its legacy `event_cards_found` list and save block, so its cards, bosses, gifts and progress behave exactly as before.
+- **Blood Moon (October 1 - October 31, local time).** Crimson Mire biome (Bone Orchard's palette and language with a red wash, bone-white trees, bones and bone-ring totems), two bosses, six cards, blood gifts, a six-step event track, a BLOOD MOON Codex tab, the BLOOD MOON badge and the Mirewalker title.
+- **Sanguine Stag** (wave 10): telegraphed antler lanes plus a runner pack call. **Mire Sovereign** (wave 20): a player-centred blood ring, a fan volley and stalker summons; below half health it speeds up and widens both.
+- **Six Blood Moon cards:** Blood Tithe, Crimson Edge, Rot Bloom, Grave Tide, Night Hunt and Blood Moon Blessing, two stacks each, event-tagged so they only enter the draft in October.
+- **Season records (local only).** The event hub shows your record for the featured season (track or badge + title, best wave, cards collected); the profile gains a SEASONS section with badge/title + track, best run and Codex completion per season. Old saves backfill the new season keys without touching Winterfest progress or old badges.
+- **No Blood Moon rule.** After the content playtests there was no clear, readable twist that did not duplicate a mechanic or stack a hidden modifier with Contracts/Threat, so the rule was cut (roadmap revision 19). No generic run-modifier system was built.
+- **Balance changes:** only new content was tuned; no existing card, boss or biome numbers changed. New numbers: Sanguine Stag 1950 HP / 60 speed / 24 contact, lanes 16 damage on a 6 s cooldown (1.1 s telegraph, 2.4 s duration, 100 width), 3 runners every 9 s; Mire Sovereign 2350 HP / 46 speed / 26 contact, ring 20 damage on a 6 s cooldown (1.2 s telegraph, 1.1 s expand, 230 radius, 40 band), 5-shot volley 12 damage every 4.8 s at 300 speed, 2 stalkers every 11 s, phase 2 at 50% HP (ring/volley cooldowns x0.78/x0.8, 7 shots, 3 stalkers); six cards at Rare (Blood Moon Blessing Epic), two stacks each.
+- **Verification.** `--season` proves both windows on their boundaries, one season at a time, with no leak into normal runs or the other season; `--eventmoon` proves the Blood Moon content end to end; `--boss` covers both new bosses; `--migration` loads a v2.3.1-shaped save and asserts Winterfest progress, old badges and Souls survive while the new season keys backfill. Both new harnesses join the quick suite.
 
 ### v2.2.0 - Party Co-op
 
@@ -1026,9 +1084,8 @@ The original loop: endless waves, XP drafts, Souls, rebirth and the permanent sk
 
 These are the roadmap targets, not shipped features:
 
-- **v1.9 - The Descent:** four Acts, Gate routes, Contracts, Threat levels and a local Daily.
-- **v2.0 - Living Game (offline):** local echo ghosts, Daily archive and streak, challenge codes, save export/import and seasonal modifiers. No accounts, backend, cloud saves or leaderboards; managed networks block those.
-- **v2.1 - Second Season:** one new seasonal event and a reusable offline season framework.
+- **v2.5 - The Arsenal:** more evolutions, pacts and Cursed Contracts.
+- **v2.6 - Mastery & Polish:** input remapping, layered audio and zero-power badges.
 
 The roadmap also sets design rules for every update: no AFK builds, protect wave-20+ performance, readability first, procedural by default, respect old saves, and ship small testable slices.
 

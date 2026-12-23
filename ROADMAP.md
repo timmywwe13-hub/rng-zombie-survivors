@@ -1,17 +1,17 @@
 # RNG Zombie Survivors - Roadmap
 
 **Roadmap revision:** 19 (2026-12-23)
-**Current release:** v2.3.1 - Party Co-op (guest link resilience)
-**Next milestone:** v2.4 - Blood Moon
-**After that:** v2.5 - The Arsenal, then v2.6 - Mastery & Polish
+**Current release:** v2.4.0 - Blood Moon
+**Next milestone:** v2.5 - The Arsenal
+**After that:** v2.6 - Mastery & Polish
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
 This is revision 19 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed.
 
-> **Latest check (2026-12-23):** `main` and the public site are on **v2.3.1** (commit `34b616e`), which is past v2.3.0. There is no v2.4 build, tag or release yet. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump. The v2.4 Blood Moon milestone is in progress on its own branch; slices 0-5 land there before any release bump.
+> **Latest check (2026-12-23):** the v2.4 Blood Moon milestone is complete on branch `v2.4-blood-moon` (PR #1) with all slices 0-5 landed and the version bumped to **2.4.0**. `main` and the public site remain **v2.3.1** (commit `34b616e`) until the PR is merged and the site is republished; nothing is deployed to surge from the branch. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (fixed in v2.4 slice 0):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.3.1** while v2.4 is in development. The release bump to **2.4.0** happens in slice 5 when the milestone ships. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.4.0):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.0**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
 
 ### Revision 18 - v2.4 decisions locked (2026-12-23)
 
@@ -39,27 +39,27 @@ Also recorded in revision 19:
 
 ---
 
-## What the game is now (v2.3.1 baseline)
+## What the game is now (v2.4.0 baseline)
 
 | Area | Current state |
 | --- | --- |
 | **Platforms** | Web (primary), desktop from the same Godot project, touch/mobile layout |
 | **Run loop** | Four Acts x 10 waves. Bosses at 10/20/30/40; Gates after Acts I-III; clear at 40; optional Endless at 41+. Solo Last Stand on the first lethal hit; co-op uses downed / bleed-out / partner revive and a party wipe ends the run. |
 | **Arena** | 9200 x 9200 units (doubled from 4600 for two-player co-op) |
-| **Draft content** | 47 draft entries: 27 base cards, 8 Descent cards, 6 evolutions (4 base-line + 2 Descent), 6 Winterfest cards; 10 synergies |
-| **Enemies** | 10 standard enemies (Walker, Runner, Tank, Bulwark, Spitter, Burrower, Exploder, Shrieker, Censer, Stalker) plus the Golden Zombie; 6 bosses (Alpha Brute, Siege Warden, Krampus, Frost Monarch, Bellkeeper, Hollow Sun); 4 elite modifiers (Volatile, Hive, Plated, Frenzied) |
-| **Biomes** | Frostline, Ash Yard, Bone Orchard and The Hive in normal/Gate runs; Frostfall Village during Winterfest |
+| **Draft content** | 53 draft entries: 27 base cards, 8 Descent cards, 6 evolutions (4 base-line + 2 Descent), 6 Winterfest cards, 6 Blood Moon cards; 10 synergies |
+| **Enemies** | 10 standard enemies (Walker, Runner, Tank, Bulwark, Spitter, Burrower, Exploder, Shrieker, Censer, Stalker) plus the Golden Zombie; 8 bosses (Alpha Brute, Siege Warden, Krampus, Frost Monarch, Sanguine Stag, Mire Sovereign, Bellkeeper, Hollow Sun); 4 elite modifiers (Volatile, Hive, Plated, Frenzied) |
+| **Biomes** | Frostline, Ash Yard, Bone Orchard and The Hive in normal/Gate runs; Frostfall Village during Winterfest; Crimson Mire during Blood Moon |
 | **Meta** | 140-node, 5-branch skill tree (Offense, Defense, Utility, Chaos, Descent; 1,000+ ranks; 12 keystones); 12 rebirth upgrades; 4 pacts (Berserker, Windrunner, Soulbound, Bulwark); 3 build presets |
-| **Season** | Winterfest, December 1 - January 6 local time, date-gated; no second season yet |
+| **Season** | One data-driven season registry (`data/seasonal.gd`), one season active at a time on local time: Winterfest (December 1 - January 6) and Blood Moon (October 1 - October 31). Each has its own biome, two bosses, six cards, gifts, Codex tab and local records; Blood Moon adds a six-step event track, badge and title. No event rule (cut in revision 19). |
 | **Descent** | 10 Contracts, Threat 0-10, 4 titles (Bellbreaker, Sunless, Bell March, Nightfall), Boons, 3-route Gates, local UTC date-seeded Daily at Threat 2 and a local Daily archive |
-| **Lobby** | Four-pane Survivor Lobby; PLAY carries ONLINE LADDER and PARTY CO-OP cards; RECORDS carries LIVING GAME (backup, codes, archive); sixth DESCENT Codex tab. The unmerged Lobby 2.0 branch redesigns this presentation. |
+| **Lobby** | Four-pane Survivor Lobby; PLAY carries ONLINE LADDER and PARTY CO-OP cards; RECORDS carries LIVING GAME (backup, codes, archive); seven Codex tabs (SYNERGIES, EVOLUTIONS, BESTIARY, WINTERFEST, BLOOD MOON, AWARDS, DESCENT). The unmerged Lobby 2.0 branch redesigns this presentation. |
 | **Save** | JSON schema 2, defaults merge, `.bak` fallback, corrupt-file preservation, `--test-save` isolation; old saves upgrade additively; checksummed `rz-save` export/import; additive online identity block |
 | **Online (optional)** | Supabase: global TODAY'S DAILY and ALL-TIME DESCENT boards, automatic best-only run submission, device-key identity and editable display name, cloud save backup/restore with checksum validation, RLS-locked tables reached through SECURITY DEFINER RPCs |
 | **Party Co-op** | Two players over Supabase Realtime rooms via a 5-character code; host-authoritative 12 Hz snapshots, shared XP and clock, per-player card drafts (20 s auto-pick), partner targeting/revives, party HUD with link latency, 20 s mid-run reconnect grace, relay + HTTPS long-poll fallback |
 | **Performance** | 200-enemy cap (110 low-end), 400-bullet cap (160 low-end), pooled entities, spatial grid, adaptive quality, low-end 30 Hz mode; wave-40 bench and guest snapshot budget; skill-tree screen caches geometry/text |
 | **Achievements** | 30 across COMBAT (7), BUILD (5), SURVIVAL (9) and DISCOVERY (9); zero power rewards |
 
-The Act rotation is **Alpha Brute** at wave 10, **Siege Warden** at 20, **Bellkeeper** at 30 and **Hollow Sun** at 40. Winterfest keeps Krampus/Frost Monarch in the first two Acts and shares the Bellkeeper/Hollow Sun finale. In Endless, bosses cycle `boss, warden, bellkeeper`; Hollow Sun does not repeat.
+The Act rotation is **Alpha Brute** at wave 10, **Siege Warden** at 20, **Bellkeeper** at 30 and **Hollow Sun** at 40. Winterfest keeps Krampus/Frost Monarch in the first two Acts and shares the Bellkeeper/Hollow Sun finale; Blood Moon puts the Sanguine Stag and Mire Sovereign in the first two Acts and shares the same finale. In Endless, bosses cycle `boss, warden, bellkeeper`; Hollow Sun does not repeat.
 
 ### Basics the next versions inherit
 
