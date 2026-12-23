@@ -147,22 +147,28 @@ safe(function chrome() {
 });
 
 /* ---------------------------------------------------------------- reveal */
-safe(function reveal() {
-  var items = document.querySelectorAll('.reveal');
+var revealIO = null;
+function observeReveals(nodes) {
+  if (!nodes || !nodes.length) return;
   if (!('IntersectionObserver' in window) || reduce) {
-    items.forEach(function (n) { n.classList.add('in'); });
+    nodes.forEach(function (n) { n.classList.add('in'); });
     return;
   }
-  var io = new IntersectionObserver(function (entries) {
-    entries.forEach(function (e, i) {
-      if (e.isIntersecting) {
-        e.target.style.transitionDelay = Math.min(i * 70, 260) + 'ms';
-        e.target.classList.add('in');
-        io.unobserve(e.target);
-      }
-    });
-  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
-  items.forEach(function (n) { io.observe(n); });
+  if (!revealIO) {
+    revealIO = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e, i) {
+        if (e.isIntersecting) {
+          e.target.style.transitionDelay = Math.min(i * 70, 260) + 'ms';
+          e.target.classList.add('in');
+          revealIO.unobserve(e.target);
+        }
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+  }
+  nodes.forEach(function (n) { revealIO.observe(n); });
+}
+safe(function reveal() {
+  observeReveals(document.querySelectorAll('.reveal'));
   // Safety net: never leave content invisible if the observer misfires.
   setTimeout(function () {
     document.querySelectorAll('.reveal:not(.in)').forEach(function (n) {
@@ -226,7 +232,8 @@ var GLYPH = {
   damage: '➤', fire: '✹', projectile: '⁂', pierce: '⌁', crit: '✦', speed: '»', range: '◎',
   hp: '♥', regen: '✚', boots: '⏤', magnet: '⊙', xp: '▲', luck: '✧', armor: '⛨', explosion: '✷',
   ricochet: '↯', lifesteal: '✜', slow: '❄', burn: '✹', chain: '⚡', revive: '↺', orbit: '◍',
-  shockwave: '◉', soul: '✺', candy: '⌇', snow: '❅', bell: '✢', gift: '✦', star: '★'
+  shockwave: '◉', soul: '✺', candy: '⌇', snow: '❅', bell: '✢', gift: '✦', star: '★',
+  blood: '❖', moon: '☾'
 };
 var PCT = {
   damage_pct: 1, fire_rate_pct: 1, range_pct: 1, bullet_speed_pct: 1, move_speed_pct: 1,
@@ -430,8 +437,8 @@ safe(function lab() {
   document.getElementById('tglEvent').addEventListener('change', function (e) {
     S.event = e.target.checked;
     S.offer = pickThree(); render(); sidebar();
-    toast(e.target.checked ? 'Winterfest pool on' : 'Winterfest pool off',
-      e.target.checked ? '6 holiday cards added, min. Rare' : 'Back to the standard 41-card pool', 'syn');
+    toast(e.target.checked ? 'Event pool on' : 'Event pool off',
+      e.target.checked ? '12 event cards added, min. Rare' : 'Back to the standard 41-card pool', 'syn');
   });
   var luck = document.getElementById('luck');
   luck.addEventListener('input', function () {
@@ -463,6 +470,8 @@ safe(function bestiary() {
     { n: 'Bulwark', w: 6, hp: 95, sp: 44, dm: 14, c: '#7f97ad', g: '⛨', t: 'melee', d: 'Front shield arc. <b>Flank it</b> or break the plate with Sunder Rounds.' },
     { n: 'Spitter', w: 8, hp: 25, sp: 50, dm: 6, c: '#9c62b8', g: '◎', t: 'ranged', d: 'Fires a 10-damage shot every 2.1s from 600 range. Close the gap or strafe off its line.' },
     { n: 'Burrower', w: 9, hp: 38, sp: 118, dm: 10, c: '#a9825f', g: '⌁', t: 'special', d: 'Burrows 1.15s, then erupts for 16 in a 72 radius. <b>The dust ring is the warning.</b>' },
+    { n: 'Censer', w: 11, hp: 85, sp: 52, dm: 8, c: '#8ce99a', g: '♨', t: 'special', d: 'Pulses for 7 damage every 1.35s in a 240 radius and explodes for 20 in a 110 radius on death. <b>Kill it at range and stay out of the blast.</b>' },
+    { n: 'Stalker', w: 11, hp: 60, sp: 115, dm: 11, c: '#e599f7', g: '➤', t: 'special', d: 'Dashes at 340 speed after a 0.55s telegraph. <b>Watch the dashed line; sidestep when it locks.</b>' },
     { n: 'Exploder', w: 12, hp: 30, sp: 90, dm: 6, c: '#d0a52c', g: '✷', t: 'special', d: 'Detonates on contact for 30 in a 115 radius. Kill it at range, always.' },
     { n: 'Shrieker', w: 13, hp: 34, sp: 72, dm: 0, c: '#b197fc', g: '✹', t: 'ranged', d: 'Support: +35% haste aura in 280 and calls 3 runners every 6s. <b>Kill it first, every time.</b>' },
     { n: 'Golden Zombie', w: 1, hp: 220, sp: 155, dm: 0, c: '#ffd24a', g: '★', t: 'special', d: '0.5% spawn roll. Flees and escapes after 7s. Guaranteed Soul plus <b>+150 Souls</b> in results.' }
@@ -480,6 +489,7 @@ safe(function bestiary() {
       '<p>' + m.d + '</p>';
     grid.appendChild(a);
   });
+  observeReveals(grid.querySelectorAll('.mob.reveal'));
 
   document.querySelectorAll('.filter').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -505,11 +515,13 @@ safe(function timeline() {
     8: ['Spitters', 'enemy', 'Ranged pressure begins. Standing still is now a mistake.'],
     9: ['Burrowers', 'enemy', 'They vanish, then erupt. Read the dust ring.'],
     10: ['Alpha Brute + Gate', 'boss', 'First boss: 1500 HP slams. After it, the Gate offers three routes and a Contract.'],
+    11: ['Censer + Stalkers', 'enemy', 'Censers pulse 7 damage in 240 and explode on death; Stalkers telegraph a 340-speed dash.'],
     12: ['Exploders', 'enemy', 'Contact detonation, 30 damage in 115. Kill them early.'],
     13: ['Shriekers', 'enemy', 'Haste aura plus runner calls. Priority target every single time.'],
     14: ['Hive elites', 'elite', 'Elites can split into runners on death.'],
     16: ['Plated elites', 'elite', 'Front shield plates appear on elites. Sunder or flank.'],
     20: ['Siege Warden + Gate', 'boss', 'Ember lanes. HP scaling jumps from +12% to +19% per wave right after this.'],
+    21: ['Frenzied elites', 'elite', 'Below half health, elites gain +45% speed and +30% damage.'],
     30: ['The Bellkeeper + Gate', 'boss', 'Toll rings and censer summons. Spawn queue is now 4 zombies per tick.'],
     40: ['The Hollow Sun — Act IV clear', 'win', 'Beat this and the run is won. You can bank or roll straight into Endless.']
   };
@@ -560,12 +572,12 @@ safe(function fest() {
     var start, end;
     if (endMonth < startMonth) {
       start = new Date(y - 1, startMonth, startDay);
-      end = new Date(y, endMonth, endDay);
-      if (now >= end) { start = new Date(y, startMonth, startDay); end = new Date(y + 1, endMonth, endDay); }
+      end = new Date(y, endMonth, endDay + 1);
+      if (now >= end) { start = new Date(y, startMonth, startDay); end = new Date(y + 1, endMonth, endDay + 1); }
     } else {
       start = new Date(y, startMonth, startDay);
-      end = new Date(y, endMonth, endDay);
-      if (now >= end) { start = new Date(y + 1, startMonth, startDay); end = new Date(y + 1, endMonth, endDay); }
+      end = new Date(y, endMonth, endDay + 1);
+      if (now >= end) { start = new Date(y + 1, startMonth, startDay); end = new Date(y + 1, endMonth, endDay + 1); }
     }
     return { name: name, start: start, end: end };
   }
