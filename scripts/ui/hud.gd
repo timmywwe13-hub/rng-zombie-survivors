@@ -409,9 +409,10 @@ func _draw() -> void:
 		if boon_count > 0:
 			tags.append("%d BOON%s" % [boon_count, "" if boon_count == 1 else "S"])
 		if Seasonal.is_active():
-			tags.append("WINTERFEST")
+			tags.append(String(Seasonal.active().get("hud_tag", "EVENT")))
 		var sub := "  ·  ".join(tags) if not tags.is_empty() else "SURVIVE THE HORDE"
-		UiKit.draw_text_center(self, sub, Vector2(tracker.get_center().x, tracker.position.y + 86), 8, Color(0.58, 0.78, 0.92) if Seasonal.is_active() else Color(0.42, 0.5, 0.6))
+		var tag_col := Color(String(Seasonal.active().get("hud_color", "#94c8eb"))) if Seasonal.is_active() else Color(0.42, 0.5, 0.6)
+		UiKit.draw_text_center(self, sub, Vector2(tracker.get_center().x, tracker.position.y + 86), 8, tag_col)
 	# --------------------------------------------------------------- run souls
 	var souls_w := souls.size.x
 	UiKit.draw_shadow(self, souls, 12, 0.3)

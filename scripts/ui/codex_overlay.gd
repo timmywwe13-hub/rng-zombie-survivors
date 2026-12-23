@@ -6,9 +6,9 @@ signal closed
 
 const EntityArt := preload("res://scripts/game/entity_art.gd")
 const PanelMax := Vector2(1060, 600)
-const TAB_LABELS := ["SYNERGIES", "EVOLUTIONS", "BESTIARY", "WINTERFEST", "AWARDS", "DESCENT"]
 
 var tab := 0
+var _tabs: Array = []
 var _vp := Vector2.ZERO
 var _panel := Rect2()
 var _reveal := 0.0
@@ -26,6 +26,25 @@ var _rule2_y := 148.0
 var _body_top := 164.0
 var _compact_hdr := false
 
+## v2.4 season framework: one Codex tab per registered season, between the
+## Bestiary and the Awards. A third event adds its tab from data alone.
+func _build_tabs() -> Array:
+	var out: Array = ["SYNERGIES", "EVOLUTIONS", "BESTIARY"]
+	for label in Seasonal.codex_tabs():
+		out.append(String(label))
+	out.append("AWARDS")
+	out.append("DESCENT")
+	return out
+
+func _season_base() -> int:
+	return 3
+
+func _awards_tab() -> int:
+	return _season_base() + Seasonal.season_ids().size()
+
+func _descent_tab() -> int:
+	return _awards_tab() + 1
+
 func _ready() -> void:
 	UiKit.setup_menu_root(self)
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -33,12 +52,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = UiKit.get_theme()
 	set_process_unhandled_input(true)
+	_tabs = _build_tabs()
 	_build()
 	_layout()
 
 func open(start_tab: int = 0) -> void:
 	visible = true
-	tab = clampi(start_tab, 0, TAB_LABELS.size() - 1)
+	tab = clampi(start_tab, 0, _tabs.size() - 1)
 	_refresh_tabs()
 	_reveal = 0.0
 	_layout()
@@ -52,7 +72,7 @@ func _build() -> void:
 	_close_btn.pressed.connect(_close)
 	add_child(_close_btn)
 
-	var labels := TAB_LABELS
+	var labels := _tabs
 	for i in labels.size():
 		var b := UiKit.button(labels[i], Vector2(156, 34), UiKit.ACCENT_2)
 		b.add_theme_font_size_override("font_size", 12)
@@ -70,7 +90,7 @@ func _refresh_tabs() -> void:
 		b.add_theme_color_override("font_focus_color", Color.WHITE)
 
 func _set_tab(index: int) -> void:
-	tab = clampi(index, 0, TAB_LABELS.size() - 1)
+	tab = clampi(index, 0, _tabs.size() - 1)
 	AudioManager.play("ui")
 	_refresh_tabs()
 	queue_redraw()
@@ -93,7 +113,7 @@ func _layout() -> void:
 	if _close_btn != null:
 		_close_btn.position = Vector2(_panel.end.x - 148.0, _panel.position.y + 24.0)
 		_close_btn.size = Vector2(116, 34)
-	_tab_w = clampf((_panel.size.x - 68.0 - 24.0) / float(TAB_LABELS.size()), 84.0, 156.0)
+	_tab_w = clampf((_panel.size.x - 68.0 - 24.0) / float(maxi(1, _tabs.size())), 84.0, 156.0)
 	for i in _tab_buttons.size():
 		var b: Button = _tab_buttons[i]
 		b.position = Vector2(_panel.position.x + 34.0 + i * (_tab_w + 6.0), _panel.position.y + _tabs_y)
@@ -120,9 +140,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_tab(tab + 1)
 			get_viewport().set_input_as_handled()
 		KEY_TAB:
-			_set_tab((tab + 1) % TAB_LABELS.size())
+			_set_tab((tab + 1) % _tabs.size())
 			get_viewport().set_input_as_handled()
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
 			_set_tab(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 
@@ -155,15 +175,16 @@ func _draw() -> void:
 			draw_rect(Rect2(b.position.x + 1, b.position.y + b.size.y - 3, b.size.x - 2, 2), Color(0.42, 0.94, 0.62, 0.9))
 	# Body.
 	var body := Rect2(p.position.x + 32, p.position.y + _body_top, p.size.x - 64, p.size.y - _body_top - 62.0)
+	var season_ids := Seasonal.season_ids()
 	if tab == 0:
 		_draw_synergies(body)
 	elif tab == 1:
 		_draw_evolutions(body)
 	elif tab == 2:
 		_draw_bestiary(body)
-	elif tab == 3:
-		_draw_event(body)
-	elif tab == 4:
+	elif tab >= _season_base() and tab < _awards_tab():
+		_draw_event(body, String(season_ids[tab - _season_base()]))
+	elif tab == _awards_tab():
 		_draw_awards(body)
 	else:
 		_draw_descent(body)
@@ -176,14 +197,18 @@ func _draw() -> void:
 	for id in Balance.ZOMBIE_TYPES:
 		if GameState.enemy_discovered(String(id)):
 			enemy_found += 1
-	var event_found := GameState.event_cards_found().size()
 	var descent: Dictionary = SaveManager.data.get("descent", {})
 	var seen_contracts: Array = descent.get("contracts_seen", [])
-	UiKit.draw_text(self, "DISCOVERED %d/%d SYNERGIES %d/%d EVOLUTIONS %d/%d BESTIARY %d/%d WINTERFEST  CONTRACTS %d/%d  THREAT T%d  AWARDS %d/%d" % [
+	var footer_parts: Array = ["DISCOVERED %d/%d SYNERGIES %d/%d EVOLUTIONS %d/%d BESTIARY" % [
 		syn_found, Balance.SYNERGIES.size(), evo_found, UpgradeDatabase.evolution_ids().size(),
-		enemy_found, Balance.ZOMBIE_TYPES.size(), event_found, UpgradeDatabase.event_ids().size(),
+		enemy_found, Balance.ZOMBIE_TYPES.size()]]
+	for sid in season_ids:
+		var prog := Seasonal.codex_progress(String(sid))
+		footer_parts.append("%d/%d %s" % [int(prog.found), int(prog.total), Seasonal.codex_tab(String(sid))])
+	footer_parts.append("CONTRACTS %d/%d  THREAT T%d  AWARDS %d/%d" % [
 		seen_contracts.size(), DescentDatabase.CONTRACTS.size(), int(descent.get("threat_unlocked", 0)),
-		GameState.achievements().size(), AchievementDatabase.count()],
+		GameState.achievements().size(), AchievementDatabase.count()])
+	UiKit.draw_text(self, " ".join(footer_parts),
 		Vector2(p.position.x + 34, fy), 8, Color(0.58, 0.68, 0.78))
 	if Mobile == null or not Mobile.touch_ui:
 		UiKit.draw_text_right(self, "LEFT / RIGHT  SWITCH     ESC  CLOSE", Vector2(p.end.x - 34, fy), 9, Color(0.38, 0.48, 0.58))
@@ -366,19 +391,20 @@ func _draw_enemy_card(id: String, def: Dictionary, r: Rect2, unlocked: bool) -> 
 	UiKit.draw_text(self, title, Vector2(r.position.x + 58.0, r.position.y + 27.0), 13,
 		Color("#e6edf6") if unlocked else Color(0.58, 0.65, 0.72))
 	var role := "MELEE"
-	match String(def.get("behavior", "chase")):
-		"boss_slam", "boss_warden", "boss_krampus", "boss_frost":
-			role = "EVENT BOSS" if not String(def.get("event", "")).is_empty() else "BOSS"
-		"golden":
-			role = "RARE"
-		"ranged":
-			role = "RANGED"
-		"burrow":
-			role = "BURROWER"
-		"support":
-			role = "SUPPORT"
-		"exploder":
-			role = "EXPLODER"
+	if bool(def.get("is_boss", false)):
+		role = "EVENT BOSS" if not String(def.get("event", "")).is_empty() else "BOSS"
+	else:
+		match String(def.get("behavior", "chase")):
+			"golden":
+				role = "RARE"
+			"ranged":
+				role = "RANGED"
+			"burrow":
+				role = "BURROWER"
+			"support":
+				role = "SUPPORT"
+			"exploder":
+				role = "EXPLODER"
 	UiKit.draw_text_right(self, role,
 		Vector2(r.end.x - 12.0, r.position.y + 24.0), 8,
 		Color(accent.r, accent.g, accent.b, 0.85) if unlocked else Color(0.38, 0.45, 0.52))
@@ -407,18 +433,21 @@ func _draw_enemy_card(id: String, def: Dictionary, r: Rect2, unlocked: bool) -> 
 			Vector2(r.position.x + 14.0, r.position.y + 88.0), r.size.x - 28.0, 8,
 			Color(0.66, 0.74, 0.82))
 
-func _draw_event(area: Rect2) -> void:
-	var ids := UpgradeDatabase.event_ids()
-	var found := GameState.event_cards_found()
-	var active := Seasonal.is_active()
+func _draw_event(area: Rect2, season_id: String) -> void:
+	var season := Seasonal.season(season_id)
+	var ids := UpgradeDatabase.event_ids(season_id)
+	var found := Seasonal.cards_found(season_id)
+	var active := Seasonal.active_id() == season_id
+	var theme: Dictionary = season.get("theme", {})
+	var tab_label := String(season.get("codex_tab", season_id.to_upper()))
 	var cols := 3
 	var gap := 10.0
 	var card_w := (area.size.x - gap * float(cols - 1)) / float(cols)
 	var card_h := minf(154.0, (area.size.y - 50.0 - gap) / 2.0)
-	UiKit.draw_text(self, "WINTERFEST  /  %d OF %d LIMITED CARDS COLLECTED" % [found.size(), ids.size()],
-		Vector2(area.position.x, area.position.y + 2), 9, Color(0.98, 0.76, 0.36))
-	UiKit.draw_text_right(self, ("LIVE  /  %s" % Seasonal.countdown_text()) if active else "RETURNS DEC 1",
-		Vector2(area.end.x, area.position.y + 2), 9, Color(0.64, 0.86, 1.0) if active else Color(0.45, 0.55, 0.64))
+	UiKit.draw_text(self, "%s  /  %d OF %d LIMITED CARDS COLLECTED" % [tab_label, found.size(), ids.size()],
+		Vector2(area.position.x, area.position.y + 2), 9, theme.get("gold", Color(0.98, 0.76, 0.36)))
+	UiKit.draw_text_right(self, ("LIVE  /  %s" % Seasonal.countdown_text(season_id)) if active else String(season.get("short_returns", "OFF SEASON")),
+		Vector2(area.end.x, area.position.y + 2), 9, theme.get("ice", Color(0.64, 0.86, 1.0)) if active else Color(0.45, 0.55, 0.64))
 	for i in ids.size():
 		var id := String(ids[i])
 		var def: Dictionary = UpgradeDatabase.get_upgrade(id)
@@ -447,14 +476,18 @@ func _draw_event(area: Rect2) -> void:
 			r.size.x - 28.0, 8, Color(0.70, 0.77, 0.84))
 		UiKit.draw_text(self, String(def.get("flavor", "")), Vector2(r.position.x + 14.0, r.end.y - 12.0), 8,
 			Color(0.55, 0.62, 0.70))
-	var bosses: Array = GameState.winterfest_data().get("bosses", [])
+	var bosses: Array = Seasonal.bosses_defeated(season_id)
 	var by := area.end.y - 1.0
 	UiKit.draw_text(self, "EVENT BESTIARY", Vector2(area.position.x, by), 8, Color(0.62, 0.52, 0.42))
-	UiKit.draw_text(self, ("KRAMPUS  %s" % ("DEFEATED" if "krampus" in bosses else "UNSEEN")),
-		Vector2(area.position.x + 108.0, by), 8, Color(0.95, 0.55, 0.45))
-	UiKit.draw_text(self, ("FROST MONARCH  %s" % ("DEFEATED" if "frost_king" in bosses else "UNSEEN")),
-		Vector2(area.position.x + 236.0, by), 8, Color(0.55, 0.85, 1.0))
-	UiKit.draw_text_right(self, "3 UNIQUE CARDS  +120 SOULS" if not GameState.winterfest_data().get("collection_claimed", false) else "COLLECTION REWARD CLAIMED",
+	var bx := area.position.x + 108.0
+	for bid in Seasonal.bosses(season_id):
+		var bname := String(Balance.ZOMBIE_TYPES.get(String(bid), {}).get("name", bid)).to_upper()
+		var label := "%s  %s" % [bname, "DEFEATED" if String(bid) in bosses else "UNSEEN"]
+		UiKit.draw_text(self, label, Vector2(bx, by), 8, Balance.type_color(String(bid)))
+		bx += ThemeDB.fallback_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 18.0
+	var target := int(season.get("collection_target", 3))
+	var reward := int(season.get("collection_reward", 120.0))
+	UiKit.draw_text_right(self, ("%d UNIQUE CARDS  +%d SOULS" % [target, reward]) if not Seasonal.collection_claimed(season_id) else "COLLECTION REWARD CLAIMED",
 		Vector2(area.end.x, by), 8, Color(0.82, 0.72, 0.42))
 
 func _draw_synergies(area: Rect2) -> void:

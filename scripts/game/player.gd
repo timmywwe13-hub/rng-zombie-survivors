@@ -379,8 +379,8 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(-2.0, -32.5), Vector2(2.0, -32.5), Vector2(3.0, -26.0), Vector2(-3.0, -26.0),
 	]), trim)
-	# Winterfest cosmetic: a small Santa hat perched on the helmet.
-	if Seasonal.is_active():
+	# Seasonal cosmetic: Winterfest perches a small Santa hat on the helmet.
+	if String(Seasonal.active().get("player_cosmetic", "")) == "santa":
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(-9.5, -29.0), Vector2(-1.5, -40.5), Vector2(6.5, -36.0),
 			Vector2(9.5, -29.0),

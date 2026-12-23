@@ -620,6 +620,17 @@ static func draw_icon(ci: CanvasItem, center: Vector2, r: float, color: Color, i
 			ci.draw_rect(Rect2(center + Vector2(r * 0.51, -r * 0.55), Vector2(r * 0.34, r * 1.5)), color)
 			ci.draw_rect(Rect2(center + Vector2(-r * 1.05, -r * 0.85), Vector2(r * 2.1, r * 0.34)), color.lightened(0.25))
 			ci.draw_arc(center + Vector2(0, r * 0.95), r * 0.5, PI, TAU, 14, Color(color.r, color.g, color.b, 0.55), w)
+		"moon":
+			# v2.4 Blood Moon: a crescent moon with a faint halo.
+			ci.draw_circle(center, r * 1.05, Color(color.r, color.g, color.b, 0.12))
+			var moon_pts := PackedVector2Array()
+			for i in 17:
+				var a := -PI * 0.5 + PI * float(i) / 16.0
+				moon_pts.append(center + Vector2(cos(a), sin(a)) * r)
+			for i in 17:
+				var a := PI * 0.5 - PI * float(i) / 16.0
+				moon_pts.append(center + Vector2(cos(a) * r * 0.72 + r * 0.42, sin(a) * r * 0.86))
+			ci.draw_colored_polygon(moon_pts, color)
 		_:
 			ci.draw_circle(center, r * 0.7, color)
 			ci.draw_arc(center, r * 0.9, 0, TAU, 24, color, w * 0.6)

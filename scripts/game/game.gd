@@ -227,7 +227,7 @@ func _ready() -> void:
 	if _coop_guest:
 		hazards.set_sim_enabled(false)
 	var biome_id := String(GameState.run.get("biome", "frostline"))
-	gift_run = biome_id == Seasonal.event_biome_id() and Seasonal.is_active()
+	gift_run = Seasonal.is_event_biome(biome_id) and Seasonal.is_active()
 	arena.apply_biome(biome_id)
 	hazards.start_biome(biome_id)
 	var biome_data: Dictionary = Balance.BIOMES.get(biome_id, {})
@@ -299,7 +299,7 @@ func _apply_seed() -> void:
 func _build_ui() -> void:
 	if Seasonal.is_active():
 		var snow := SnowfallScript.new()
-		snow.setup(0.55)
+		snow.setup(float(Seasonal.ambient().get("density", 0.55)))
 		ui.add_child(snow)
 	hud = HUDScene.instantiate()
 	ui.add_child(hud)
@@ -1654,7 +1654,7 @@ func _roll_modifier() -> String:
 func _spawn_boss() -> void:
 	if boss_ref != null and is_instance_valid(boss_ref) and boss_ref.alive:
 		return
-	var key := Balance.boss_type_for_wave(wave, Seasonal.is_active())
+	var key := Balance.boss_type_for_wave(wave, Seasonal.active_id())
 	if key.is_empty():
 		key = "boss"
 	_create_zombie(key, false, _spawn_ring_position())
@@ -1677,7 +1677,7 @@ func _on_zombie_died(z: Node2D) -> void:
 	var elite: bool = z.elite
 	var type_key: String = z.type_key
 	var mod: String = z.modifier
-	if was_boss and String(z.data.get("event", "")) == Seasonal.EVENT_ID:
+	if was_boss and not String(z.data.get("event", "")).is_empty():
 		GameState.record_event_boss(type_key)
 	if was_boss:
 		GameState.register_boss_seen(type_key)
@@ -1714,7 +1714,8 @@ func _on_zombie_died(z: Node2D) -> void:
 		_spawn_chest(pos)
 		if gift_run and Seasonal.is_active():
 			_spawn_chest(pos + Vector2(54, 18))
-		GameState.notification.emit("BOSS SLAIN - %s dropped!" % ("Winter gifts" if gift_run else "Treasure chest"), Color("#ffd43b"))
+		var gift_label := String(Seasonal.active().get("gift_label", "Event gifts"))
+		GameState.notification.emit("BOSS SLAIN - %s dropped!" % (gift_label if gift_run else "Treasure chest"), Color("#ffd43b"))
 		boss_ref = null
 		boss_ended.emit()
 		boss_hp_changed.emit(0.0, 1.0)
@@ -1805,7 +1806,7 @@ func _build_gate_options() -> Array:
 	var gates := int(GameState.run.get("gate_index", 0))
 	var current := String(GameState.run.get("biome", "frostline"))
 	var rng := GameState.draft_rng
-	var candidates := DescentDatabase.gate_biomes(current, Seasonal.is_active())
+	var candidates := DescentDatabase.gate_biomes(current, Seasonal.active_id())
 	candidates = candidates.filter(func(b): return String(b) != current)
 	if candidates.is_empty():
 		candidates = ["frostline"]
@@ -2094,16 +2095,19 @@ func _on_shrieker_aura(pos: Vector2, radius: float, haste: float, duration: floa
 		fx.ring(pos, Color(0.72, 0.55, 1.0, 0.28), radius, 0.4, 2.0)
 
 func _on_shrieker_pack_call(pos: Vector2, count: int) -> void:
-	var krampus: bool = boss_ref != null and is_instance_valid(boss_ref) and boss_ref.alive and String(boss_ref.type_key) == "krampus"
+	# A boss that calls a pack names its pack type in data (Krampus: runners).
+	var pack_type := ""
+	if boss_ref != null and is_instance_valid(boss_ref) and boss_ref.alive:
+		pack_type = String(boss_ref.data.get("summon_type", ""))
 	for i in count:
 		if zombies.size() >= _alive_cap():
 			break
-		var key := "runner" if krampus or i % 2 == 0 else "walker"
+		var key := pack_type if not pack_type.is_empty() else ("runner" if i % 2 == 0 else "walker")
 		var p := _clamp_to_arena(pos + Vector2.from_angle(sim_rng.randf() * TAU) * sim_rng.randf_range(70.0, 150.0))
 		var child := _create_zombie(key, false, p)
 		if child != null:
 			child.no_souls = true
-	var ring_col := Color(1.0, 0.35, 0.28, 0.62) if krampus else Color(0.72, 0.55, 1.0, 0.55)
+	var ring_col := Color(1.0, 0.35, 0.28, 0.62) if not pack_type.is_empty() else Color(0.72, 0.55, 1.0, 0.55)
 	fx.ring(pos, ring_col, 150.0, 0.45, 3.0)
 
 func _on_censer_pulse(pos: Vector2, radius: float, damage: float) -> void:
@@ -2262,10 +2266,12 @@ func _on_chest_opened() -> void:
 	chest_count = maxi(0, chest_count - 1)
 	GameState.register_chest_opened()
 	if gift_run and Seasonal.is_active():
-		GameState.record_winter_gift()
-		GameState.add_run_souls(25.0 + float(wave) * 2.0)
-		offer_queue.append({"title": "WINTER GIFT", "boosted": true, "forced": -1})
-		GameState.notification.emit("Winter gift opened! Bonus Souls!", Color("#9be7ff"))
+		var season := Seasonal.active()
+		GameState.record_event_gift(String(season.get("id", "")))
+		GameState.add_run_souls(float(season.get("gift_souls", 25.0)) + float(wave) * float(season.get("gift_souls_per_wave", 2.0)))
+		offer_queue.append({"title": String(season.get("gift_offer_title", "EVENT GIFT")), "boosted": true, "forced": -1})
+		GameState.notification.emit(String(season.get("gift_notification", "Event gift opened! Bonus Souls!")),
+			season.get("theme", {}).get("ice", Color("#9be7ff")))
 	else:
 		GameState.add_run_souls(15.0 + float(wave) * 2.0)
 		offer_queue.append({"title": "TREASURE CHEST", "boosted": true, "forced": -1})

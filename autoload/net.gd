@@ -1526,7 +1526,7 @@ func _build_start_packet(has_guest: bool) -> Dictionary:
 	rng.randomize()
 	return {
 		"code": room_code, "host": my_id, "seed": rng.randi() & 0x7fffffff,
-		"biome": Balance.pick_biome(rng.randf(), Seasonal.is_active()),
+		"biome": Balance.pick_biome(rng.randf(), Seasonal.active_id()),
 		"players": players, "guest": (2 if has_guest else 0),
 	}
 

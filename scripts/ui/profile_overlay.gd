@@ -96,7 +96,9 @@ func _scroll_by(delta: float) -> void:
 	queue_redraw()
 
 func _career_rows() -> Array:
-	var wf: Dictionary = SaveManager.data.get("winterfest", {})
+	var gifts := 0
+	for sid in Seasonal.season_ids():
+		gifts += int(Seasonal.block(String(sid)).get("gifts", 0))
 	return [
 		["BEST WAVE", "%d" % GameState.highest_wave()],
 		["RUNS", "%d" % int(SaveManager.data.get("total_runs", 0))],
@@ -105,7 +107,7 @@ func _career_rows() -> Array:
 		["GOLDEN CAUGHT", "%d" % int(SaveManager.data.get("total_golden", 0))],
 		["SOULS EARNED", _fmt(int(float(SaveManager.data.get("total_souls_earned", 0.0))))],
 		["PLAY TIME", _time_text(float(SaveManager.data.get("total_play_seconds", 0.0)))],
-		["GIFTS OPENED", "%d" % int(wf.get("gifts", 0))],
+		["GIFTS OPENED", "%d" % gifts],
 	]
 
 func _meta_rows() -> Array:
@@ -127,12 +129,7 @@ func _meta_rows() -> Array:
 	]
 
 func _discovery_rows() -> Array:
-	var wf: Dictionary = SaveManager.data.get("winterfest", {})
 	var descent: Dictionary = SaveManager.data.get("descent", {})
-	var bosses := 0
-	for id in ["krampus", "frost_king"]:
-		if id in wf.get("bosses", []):
-			bosses += 1
 	var base_total := 0
 	for id in Balance.ZOMBIE_TYPES:
 		if String(Balance.ZOMBIE_TYPES[id].get("event", "")) == "":
@@ -142,18 +139,26 @@ func _discovery_rows() -> Array:
 	var daily_text := "OPEN"
 	if String(daily.get("date", "")) == DailyRun.today():
 		daily_text = "BANKED" if bool(daily.get("banked", false)) else "ATTEMPT %d" % int(daily.get("attempts", 0))
-	return [
+	var rows: Array = [
 		["BESTIARY", "%d / %d" % [GameState.base_bestiary_count(), base_total]],
 		["EVOLUTIONS", "%d / %d" % [GameState.discovered_evolutions().size(), UpgradeDatabase.evolution_ids().size()]],
 		["SYNERGIES", "%d / %d" % [GameState.discovered_synergies().size(), Balance.SYNERGIES.size()]],
-		["WINTERFEST CARDS", "%d / %d" % [GameState.event_cards_found().size(), UpgradeDatabase.event_ids().size()]],
-		["EVENT BOSSES", "%d / 2" % bosses],
-		["COLLECTION", "CLAIMED" if bool(wf.get("collection_claimed", false)) else "NOT YET"],
+	]
+	for sid in Seasonal.season_ids():
+		var season_id := String(sid)
+		var season := Seasonal.season(season_id)
+		var tab := String(season.get("codex_tab", season_id.to_upper()))
+		var prog := Seasonal.codex_progress(season_id)
+		rows.append(["%s CARDS" % tab, "%d / %d" % [int(prog.found), int(prog.total)]])
+		rows.append(["%s BOSSES" % tab, "%d / %d" % [Seasonal.bosses_defeated(season_id).size(), Seasonal.bosses(season_id).size()]])
+		rows.append(["%s COLLECTION" % tab, "CLAIMED" if Seasonal.collection_claimed(season_id) else "NOT YET"])
+	rows.append_array([
 		["DESCENT", "CLEARED" if bool(descent.get("cleared", false)) else "NOT YET"],
 		["THREAT", "T%d UNLOCKED" % int(descent.get("threat_unlocked", 0))],
 		["TITLES", "%d / 4" % titles.size()],
 		["DAILY", daily_text],
-	]
+	])
+	return rows
 
 func _pact_name() -> String:
 	var id := GameState.selected_pact()
@@ -186,8 +191,8 @@ func _badges_height(columns: int) -> float:
 
 func _content_height() -> float:
 	if _compact:
-		return 10.0 + 152.0 + 118.0 + 150.0 + _badges_height(2)
-	return 10.0 + maxf(268.0 + 12.0 + 190.0, 160.0 + 12.0 + _badges_height(4))
+		return 10.0 + 152.0 + 118.0 + 190.0 + _badges_height(2)
+	return 10.0 + maxf(268.0 + 12.0 + 190.0, 202.0 + _badges_height(4))
 
 func _draw() -> void:
 	var vp := _vp
@@ -236,7 +241,7 @@ func _draw_compact(body: Rect2) -> void:
 	var y := body.position.y + 10.0
 	y = _draw_section("CAREER", _career_rows(), Rect2(body.position.x, y, body.size.x, 152), 2)
 	y = _draw_section("META", _meta_rows(), Rect2(body.position.x, y, body.size.x, 118), 2)
-	y = _draw_section("DISCOVERY", _discovery_rows(), Rect2(body.position.x, y, body.size.x, 150), 2)
+	y = _draw_section("DISCOVERY", _discovery_rows(), Rect2(body.position.x, y, body.size.x, 190), 2)
 	_draw_badges(Rect2(body.position.x, y, body.size.x, _badges_height(2)), 2)
 
 func _draw_wide(body: Rect2) -> void:
@@ -246,8 +251,8 @@ func _draw_wide(body: Rect2) -> void:
 	var right := Rect2(body.position.x + left_w + gap, body.position.y + 10.0, body.size.x - left_w - gap, body.size.y - 10.0)
 	_draw_section("CAREER", _career_rows(), Rect2(left.position.x, left.position.y, left.size.x, 268), 1)
 	_draw_section("META", _meta_rows(), Rect2(left.position.x, left.position.y + 280, left.size.x, 190), 1)
-	_draw_section("DISCOVERY", _discovery_rows(), Rect2(right.position.x, right.position.y, right.size.x, 160), 2)
-	_draw_badges(Rect2(right.position.x, right.position.y + 172, right.size.x, maxf(_badges_height(4), right.size.y - 172.0)), 4)
+	_draw_section("DISCOVERY", _discovery_rows(), Rect2(right.position.x, right.position.y, right.size.x, 190), 2)
+	_draw_badges(Rect2(right.position.x, right.position.y + 202, right.size.x, maxf(_badges_height(4), right.size.y - 202.0)), 4)
 
 func _draw_section(title_text: String, rows: Array, area: Rect2, columns: int) -> float:
 	var title_h := 24.0

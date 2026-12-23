@@ -522,20 +522,27 @@ const PERCENT_STATS := {
 func get_upgrade(id: String) -> Dictionary:
 	return UPGRADES.get(id, {})
 
-func event_ids() -> Array:
+## Every event card, or only one season's when season_id is given.
+func event_ids(season_id: String = "") -> Array:
 	var out: Array = []
 	for id in UPGRADES:
-		if not String(UPGRADES[id].get("event", "")).is_empty():
-			out.append(id)
+		var ev := String(UPGRADES[id].get("event", ""))
+		if ev.is_empty():
+			continue
+		if not season_id.is_empty() and ev != season_id:
+			continue
+		out.append(id)
 	return out
 
 func eligible_ids(banished: Array, stack_counts: Dictionary) -> Array:
 	var out: Array = []
+	var active := Seasonal.active_id()
 	for id in UPGRADES:
 		if id in banished:
 			continue
 		var def: Dictionary = UPGRADES[id]
-		if not String(def.get("event", "")).is_empty() and not Seasonal.is_active():
+		var ev := String(def.get("event", ""))
+		if not ev.is_empty() and ev != active:
 			continue
 		if int(stack_counts.get(id, 0)) >= int(def.max_stacks):
 			continue

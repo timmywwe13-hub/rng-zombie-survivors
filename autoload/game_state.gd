@@ -895,6 +895,10 @@ func on_wave_cleared(next_wave: int) -> void:
 			player_hp_changed.emit(run.hp, run.max_hp, run.shield)
 			notification.emit("BASTION: shield restored", Color("#89c2ff"))
 	check_achievements("wave")
+	var season_id := String(run.get("event", ""))
+	if not season_id.is_empty() and Seasonal.has(season_id):
+		Seasonal.record_best_wave(season_id, next_wave, String(run.get("biome", "")) == Seasonal.biome(season_id))
+		_sync_season_track(season_id)
 	if next_wave > 1:
 		notification.emit("WAVE %d CLEARED" % (next_wave - 1), Color("#7ee787"))
 
@@ -1089,8 +1093,8 @@ func start_run(force_biome: String = "", p_daily_date: String = "") -> void:
 		"elapsed": 0.0,
 		"start_level": 1,
 		"start_wave": 1,
-		"biome": chosen_biome if not chosen_biome.is_empty() else Balance.pick_biome(draft_rng.randf(), Seasonal.is_active()),
-		"event": Seasonal.EVENT_ID if Seasonal.is_active() else "",
+		"biome": chosen_biome if not chosen_biome.is_empty() else Balance.pick_biome(draft_rng.randf(), Seasonal.active_id()),
+		"event": Seasonal.active_id(),
 		"event_cards_found": [],
 		"event_bosses": [],
 		"gifts": 0,
@@ -1161,6 +1165,12 @@ func start_run(force_biome: String = "", p_daily_date: String = "") -> void:
 		SaveManager.data["pact_runs"] = int(SaveManager.data.get("pact_runs", 0)) + 1
 		SaveManager.save_game()
 	check_achievements("run_start", false)
+	# v2.4 season track: entering the season's own biome marks the first step.
+	var season_id := String(run.get("event", ""))
+	if not season_id.is_empty() and Seasonal.has(season_id):
+		if String(run.get("biome", "")) == Seasonal.biome(season_id):
+			Seasonal.mark_entered(season_id)
+		_sync_season_track(season_id)
 
 func is_run_active() -> bool:
 	return not run.is_empty() and bool(run.get("active", false))
@@ -1932,50 +1942,56 @@ func _apply_card(card: Dictionary, announce_synergy: bool) -> void:
 			SaveManager.save_game()
 		notification.emit("EVOLUTION: %s" % String(card.get("name", id)), Color("#ffb86b"))
 		AudioManager.play("legendary")
-	if String(card.get("event", "")) == Seasonal.EVENT_ID:
-		_track_event_card(id, String(card.get("name", id)))
+	var ev := String(card.get("event", ""))
+	if not ev.is_empty() and Seasonal.has(ev):
+		_track_event_card(ev, id, String(card.get("name", id)))
 	if announce_synergy:
 		pass
 
-func _track_event_card(id: String, display_name: String) -> void:
+## v2.4 season framework: one tracker for every season. Winterfest keeps its
+## legacy `event_cards_found` list; newer seasons keep `cards` in their block.
+func _track_event_card(season_id: String, id: String, display_name: String) -> void:
 	if not run.is_empty():
 		var in_run = run.get("event_cards_found", [])
 		if not (id in in_run):
 			in_run.append(id)
 			run["event_cards_found"] = in_run
-	var found = SaveManager.data.get("event_cards_found", [])
-	if not (id in found):
-		found.append(id)
-		SaveManager.data["event_cards_found"] = found
-		SaveManager.save_game()
-		check_achievements("event_card")
-		notification.emit("WINTERFEST CARD: %s" % display_name, Color("#9be7ff"))
-		AudioManager.play("chest", 1.15, -2.0)
-		_check_event_collection_reward()
-
-func _check_event_collection_reward() -> void:
-	var wf: Dictionary = SaveManager.data.get("winterfest", {})
-	if bool(wf.get("collection_claimed", false)):
+	if not Seasonal.add_card_found(season_id, id):
 		return
-	var found = SaveManager.data.get("event_cards_found", [])
-	if found.size() < 3:
-		return
-	wf["collection_claimed"] = true
-	SaveManager.data["winterfest"] = wf
 	SaveManager.save_game()
+	check_achievements("event_card")
+	var s := Seasonal.season(season_id)
+	var theme: Dictionary = s.get("theme", {})
+	notification.emit(String(s.get("card_notification", "EVENT CARD: %s")) % display_name,
+		theme.get("ice", Color("#9be7ff")))
+	AudioManager.play("chest", 1.15, -2.0)
+	_check_event_collection_reward(season_id)
+	_sync_season_track(season_id)
+
+func _check_event_collection_reward(season_id: String) -> void:
+	var s := Seasonal.season(season_id)
+	if s.is_empty() or Seasonal.collection_claimed(season_id):
+		return
+	var found := Seasonal.cards_found(season_id)
+	var target := int(s.get("collection_target", 3))
+	if found.size() < target:
+		return
+	Seasonal.claim_collection(season_id)
+	SaveManager.save_game()
+	var reward := float(s.get("collection_reward", 120.0))
 	if is_run_active():
-		add_run_souls(120.0)
-	notification.emit("WINTERFEST COLLECTION: 3 cards found - +120 Souls!", Color("#ffd166"))
+		add_run_souls(reward)
+	notification.emit(String(s.get("collection_notification", "EVENT COLLECTION: %d cards found - +%d Souls!" % [target, int(reward)])), Color("#ffd166"))
 	AudioManager.play("legendary")
 
 func record_event_boss(type_id: String) -> void:
-	var wf: Dictionary = SaveManager.data.get("winterfest", {})
-	var bosses = wf.get("bosses", [])
-	var first: bool = not (type_id in bosses)
+	var def: Dictionary = Balance.ZOMBIE_TYPES.get(type_id, {})
+	var season_id := String(def.get("event", ""))
+	if season_id.is_empty() or not Seasonal.has(season_id):
+		return
+	var s := Seasonal.season(season_id)
+	var first := Seasonal.record_boss(season_id, type_id)
 	if first:
-		bosses.append(type_id)
-		wf["bosses"] = bosses
-		SaveManager.data["winterfest"] = wf
 		SaveManager.save_game()
 		check_achievements("event_boss")
 	if not run.is_empty():
@@ -1984,21 +2000,60 @@ func record_event_boss(type_id: String) -> void:
 			in_run.append(type_id)
 			run["event_bosses"] = in_run
 	if first:
-		add_run_souls(80.0)
-		notification.emit("WINTERFEST BOSS: %s - +80 Souls!" % type_id.capitalize(), Color("#ffd166"))
+		add_run_souls(float(s.get("boss_reward", 80.0)))
+		notification.emit(String(s.get("boss_notification", "EVENT BOSS: %s")) % type_id.capitalize(), Color("#ffd166"))
 		AudioManager.play("legendary")
+	_sync_season_track(season_id)
 
-func record_winter_gift() -> void:
+func record_event_gift(season_id: String) -> void:
 	check_achievements("gift")
 	if run.is_empty():
 		return
 	run["gifts"] = int(run.get("gifts", 0)) + 1
-	var wf: Dictionary = SaveManager.data.get("winterfest", {})
-	wf["gifts"] = int(wf.get("gifts", 0)) + 1
-	SaveManager.data["winterfest"] = wf
+	Seasonal.record_gift(season_id)
+	_sync_season_track(season_id)
+
+func record_winter_gift() -> void:
+	record_event_gift(Seasonal.WINTERFEST)
+
+## v2.4 season track: pay newly completed steps once, then the badge + title
+## once the whole track is done. Rewards are Souls only - never stats.
+func _sync_season_track(season_id: String) -> void:
+	if season_id.is_empty() or not Seasonal.has(season_id):
+		return
+	var res := Seasonal.sync_track(season_id)
+	var s := Seasonal.season(season_id)
+	var season_name := String(s.get("name", season_id)).to_upper()
+	for step in res.get("new_steps", []):
+		var souls := float(step.get("souls", 0.0))
+		if souls > 0.0:
+			if is_run_active():
+				add_run_souls(souls)
+			else:
+				SaveManager.data["souls"] = souls() + souls
+				SaveManager.save_game()
+		notification.emit("%s: %s  +%d Souls" % [season_name, String(step.get("label", "")), int(souls)], Color("#ffd166"))
+		AudioManager.play("levelup", 1.1, -8.0)
+	if bool(res.get("just_completed", false)) and Seasonal.claim_track(season_id):
+		SaveManager.save_game()
+		var bonus := float(s.get("track_reward", 0.0))
+		if bonus > 0.0:
+			if is_run_active():
+				add_run_souls(bonus)
+			else:
+				SaveManager.data["souls"] = souls() + bonus
+				SaveManager.save_game()
+		notification.emit(String(s.get("track_notification", "%s TRACK COMPLETE!" % season_name)), Color("#ffd166"))
+		AudioManager.play("legendary")
 
 func event_cards_found() -> Array:
 	return SaveManager.data.get("event_cards_found", [])
+
+func season_cards_found(season_id: String) -> Array:
+	return Seasonal.cards_found(season_id)
+
+func season_data(season_id: String) -> Dictionary:
+	return Seasonal.block(season_id)
 
 func winterfest_data() -> Dictionary:
 	return SaveManager.data.get("winterfest", {})
@@ -2455,10 +2510,11 @@ func end_run() -> Dictionary:
 	# every finished run counted its elapsed seconds twice on RECORDS.
 	SaveManager.data["souls"] = souls() + banked_total
 	SaveManager.data["total_souls_earned"] = float(SaveManager.data.get("total_souls_earned", 0.0)) + banked_total
-	if String(run.get("event", "")) == Seasonal.EVENT_ID:
-		var wf: Dictionary = SaveManager.data.get("winterfest", {})
-		wf["runs"] = int(wf.get("runs", 0)) + 1
-		SaveManager.data["winterfest"] = wf
+	var season_id := String(run.get("event", ""))
+	if not season_id.is_empty() and Seasonal.has(season_id):
+		Seasonal.record_run(season_id)
+		Seasonal.record_best_run(season_id, results)
+		_sync_season_track(season_id)
 	run["results"] = results
 	run["active"] = false
 	record_run_history(results)
@@ -2662,13 +2718,25 @@ func closest_goal() -> Dictionary:
 func next_run_briefing() -> Dictionary:
 	var pact := selected_pact()
 	var stats_now := compute_stats()
+	var season_id := Seasonal.active_id()
+	var season := Seasonal.season(season_id)
+	var biome_name := ""
+	var first_boss := "ALPHA BRUTE"
+	if not season.is_empty():
+		biome_name = String(Balance.BIOMES.get(String(season.get("biome", "")), {}).get("name", "")).to_upper()
+		var bosses: Array = season.get("bosses", [])
+		if not bosses.is_empty():
+			first_boss = String(Balance.ZOMBIE_TYPES.get(String(bosses[0]), {}).get("name", "ALPHA BRUTE")).to_upper()
 	return {
-		"biome": "FROSTFALL VILLAGE" if Seasonal.is_active() else "",
+		"biome": biome_name,
+		"season": season_id,
+		"season_name": String(season.get("name", "")),
+		"rule": Seasonal.rule(season_id),
 		"pact": pact,
 		"pact_name": String(PactDatabase.get_pact(pact).get("name", "")) if not pact.is_empty() else "",
 		"start_wave": int(stats_now.get("start_wave_add", 0)) + 1,
 		"start_level": int(stats_now.get("start_level", 1)),
-		"first_boss": "KRAMPUS" if Seasonal.is_active() else "ALPHA BRUTE",
+		"first_boss": first_boss,
 		"rerolls": int(stats_now.get("rerolls", 0)),
 		"banishes": int(stats_now.get("banishes", 0)),
 		"souls": souls(),

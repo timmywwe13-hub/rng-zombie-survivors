@@ -240,8 +240,9 @@ func setup(p_type: String, p_wave: int, p_elite: bool, p_player: Node2D, p_modif
 	dash_timer = 0.0
 	ward_timer = 1.0
 	# Event bosses keep their own silhouette (Krampus' horns, the Monarch's crown).
-	var hat_ok := type_key != "krampus" and type_key != "frost_king"
-	has_hat = Seasonal.is_active() and hat_ok and (is_boss or elite or ai_rng.randf() < 0.28)
+	# Only a season that asks for hats (Winterfest) dresses the horde.
+	var hat_ok := String(data.get("event", "")).is_empty()
+	has_hat = bool(Seasonal.active().get("hats", false)) and hat_ok and (is_boss or elite or ai_rng.randf() < 0.28)
 	alive = true
 	hidden_entity = false
 	visible = true

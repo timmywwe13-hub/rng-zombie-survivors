@@ -630,25 +630,43 @@ func elite_chance(wave: int) -> float:
 		return 0.0
 	return minf(ELITE_MAX_CHANCE, ELITE_BASE_CHANCE + ELITE_PER_WAVE * float(wave - ELITE_START_WAVE))
 
-func boss_type_for_act(act: int, event_active: bool = false) -> String:
+## v2.4 season framework: the second argument may be a season id ("blood_moon")
+## or a bool kept for older callers (true = the live season, or Winterfest when
+## none is live). Only that season's event rows are eligible.
+func _season_id(event_active) -> String:
+	if typeof(event_active) == TYPE_STRING:
+		return String(event_active)
+	if bool(event_active):
+		var sid := Seasonal.active_id()
+		return sid if not sid.is_empty() else Seasonal.WINTERFEST
+	return ""
+
+func boss_type_for_act(act: int, event_active = false) -> String:
 	if act <= 0:
 		return ""
 	if act <= 4:
-		var table: Array = BOSS_ACTS_EVENT if event_active else BOSS_ACTS
+		var table: Array = BOSS_ACTS
+		var sid := _season_id(event_active)
+		if not sid.is_empty():
+			var acts: Array = Seasonal.boss_acts(sid)
+			if acts.size() >= 4:
+				table = acts
 		return String(table[act - 1])
 	return String(BOSS_ENDLESS[(act - 5) % BOSS_ENDLESS.size()])
 
-func boss_type_for_wave(wave: int, event_active: bool = false) -> String:
+func boss_type_for_wave(wave: int, event_active = false) -> String:
 	if wave < BOSS_EVERY_WAVES:
 		return ""
 	return boss_type_for_act(DescentDatabase.act_for_wave(wave), event_active)
 
-func pick_biome(roll: float, event_active: bool = false) -> String:
+func pick_biome(roll: float, event_active = false) -> String:
+	var sid := _season_id(event_active)
 	var total := 0.0
 	for id in BIOMES:
 		if bool(BIOMES[id].get("gate_only", false)):
 			continue
-		if not event_active and String(BIOMES[id].get("event", "")) != "":
+		var ev := String(BIOMES[id].get("event", ""))
+		if not ev.is_empty() and ev != sid:
 			continue
 		total += float(BIOMES[id].get("weight", 0.0))
 	if total <= 0.0:
@@ -658,7 +676,8 @@ func pick_biome(roll: float, event_active: bool = false) -> String:
 	for id in BIOMES:
 		if bool(BIOMES[id].get("gate_only", false)):
 			continue
-		if not event_active and String(BIOMES[id].get("event", "")) != "":
+		var ev := String(BIOMES[id].get("event", ""))
+		if not ev.is_empty() and ev != sid:
 			continue
 		acc += float(BIOMES[id].get("weight", 0.0))
 		if target <= acc:

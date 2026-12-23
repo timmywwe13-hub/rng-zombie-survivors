@@ -51,6 +51,36 @@ const DEFAULTS := {
 		"gifts": 0,
 		"bosses": [],
 		"collection_claimed": false,
+		# v2.4 season records: additive keys, backfilled on load.
+		"cards": [],
+		"entered": false,
+		"best_wave": 0,
+		"best_act": 0,
+		"best_souls": 0,
+		"best_cleared": false,
+		"biome_best_wave": 0,
+		"track_paid": [],
+		"track_claimed": false,
+		"badge": false,
+		"title": false,
+	},
+	# v2.4 Blood Moon season block. Mirrors the Winterfest block; local only.
+	"blood_moon": {
+		"runs": 0,
+		"gifts": 0,
+		"bosses": [],
+		"collection_claimed": false,
+		"cards": [],
+		"entered": false,
+		"best_wave": 0,
+		"best_act": 0,
+		"best_souls": 0,
+		"best_cleared": false,
+		"biome_best_wave": 0,
+		"track_paid": [],
+		"track_claimed": false,
+		"badge": false,
+		"title": false,
 	},
 	"skill_ranks": {},
 	"rebirth_upgrades": {},
@@ -182,6 +212,33 @@ func _normalize(out: Dictionary) -> Dictionary:
 	out["run_history"] = _sanitize_history(out.get("run_history", []))
 	out["descent"] = _sanitize_descent(out.get("descent", {}))
 	out["online"] = _sanitize_online(out.get("online", {}))
+	out["winterfest"] = _sanitize_season_block(out.get("winterfest", {}), DEFAULTS.winterfest)
+	out["blood_moon"] = _sanitize_season_block(out.get("blood_moon", {}), DEFAULTS.blood_moon)
+	return out
+
+## v2.4 season blocks are additive and untrusted on load: unknown keys survive,
+## known keys are coerced back to their default shape, and a malformed block
+## falls back to defaults instead of crashing.
+func _sanitize_season_block(value, defaults: Dictionary) -> Dictionary:
+	var out: Dictionary = defaults.duplicate(true)
+	if typeof(value) != TYPE_DICTIONARY:
+		return out
+	for key in value:
+		if not out.has(key):
+			out[key] = value[key]
+			continue
+		var def = out[key]
+		var raw = value[key]
+		if typeof(def) == TYPE_ARRAY:
+			out[key] = _unique_strings(raw)
+		elif typeof(def) == TYPE_BOOL:
+			out[key] = bool(raw) if typeof(raw) == TYPE_BOOL else def
+		elif typeof(def) == TYPE_INT:
+			out[key] = maxi(0, int(raw)) if (typeof(raw) == TYPE_INT or typeof(raw) == TYPE_FLOAT) else def
+		elif typeof(def) == TYPE_STRING:
+			out[key] = String(raw) if typeof(raw) == TYPE_STRING else def
+		else:
+			out[key] = raw
 	return out
 
 ## Online state is additive and untrusted on load: unknown shapes fall back to
