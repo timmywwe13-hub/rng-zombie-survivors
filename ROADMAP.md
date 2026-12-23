@@ -1,13 +1,13 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 18 (2026-12-23)
+**Roadmap revision:** 19 (2026-12-23)
 **Current release:** v2.3.1 - Party Co-op (guest link resilience)
 **Next milestone:** v2.4 - Blood Moon
 **After that:** v2.5 - The Arsenal, then v2.6 - Mastery & Polish
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 18 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 records the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair.
+This is revision 19 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed.
 
 > **Latest check (2026-12-23):** `main` and the public site are on **v2.3.1** (commit `34b616e`), which is past v2.3.0. There is no v2.4 build, tag or release yet. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump. The v2.4 Blood Moon milestone is in progress on its own branch; slices 0-5 land there before any release bump.
 
@@ -22,6 +22,20 @@ Conner's go-ahead on the roadmap recommendations closes the v2.4 open decisions 
 3. **Blood Moon rule:** decided **after the slice 2 content playtests**. Default is to **cut it** if there is no clear, readable twist. The decision is recorded in this roadmap (revision 19) once the playtests are in; the rule is event-scoped data, never a generic run-modifier system.
 
 Also locked for the milestone: the FPS bar is **60+ FPS** on the roadmap's reference cases (browser wave 30 at 2x, wave 40, 200-enemy stress), measured against the v2.3.1 baseline; any drop below 60 FPS blocks the milestone. Targeted balance changes are in scope: tune the new Blood Moon content and make small number-level adjustments to existing content where warranted, with every change and its reason listed in the release notes.
+
+### Revision 19 - Blood Moon rule cut; slice 2 content and season records (2026-12-23)
+
+The slice 2 content playtests are in (`--eventmoon`, `--boss`, and bot runs on an October date in Crimson Mire). The Blood Moon rule is **cut** (cut path item 1):
+
+- The event already has a clear identity without a rule: Crimson Mire's bone rings and red wash, the Sanguine Stag's telegraphed antler lanes plus runner packs, the Mire Sovereign's player-centred blood ring, fan volley and stalker summons, six event cards, blood gifts, the six-step track and the badge + title.
+- Every candidate rule either duplicated a mechanic already in the event (extra gifts, extra bone rings) or stacked a hidden modifier on top of Contracts/Threat (enemy speed, elite chance, Soul gain), which the milestone's own guardrail forbids. No candidate read clearly in one line before a run.
+- The rule stays out of the registry (`rule: {}`); the event-scoped rule hook remains data-only for a later season, and no generic run-modifier system was built.
+
+Also recorded in revision 19:
+
+- **Slice 2 content shipped:** Crimson Mire, Sanguine Stag, Mire Sovereign, six Blood Moon cards, blood gifts, the event track, Codex tab content and the `--eventmoon` / `--boss` harness coverage.
+- **Slice 4 season records shipped:** the event hub shows the player's local record (track or badge + title, best wave, cards collected); the profile gains a SEASONS section with badge/title + track, best run and Codex completion per season; old saves backfill the new season keys without touching Winterfest progress or old badges.
+- **Balance changes:** the new content's numbers are listed in the v2.4 release notes / PR; no existing card, boss or biome numbers were changed.
 
 ---
 
@@ -120,7 +134,7 @@ v2.3.1 (current: offline core + optional ladder/cloud + Party Co-op + relay)
 
 ## v2.4 - Blood Moon
 
-**Status:** planned. **Offline-first.** No hard dependency on another unshipped milestone; it can ship before or after v2.5 / v2.6.
+**Status:** in progress on branch `v2.4-blood-moon`: slices 0-4 landed, slice 5 verification/docs pending. **Offline-first.** No hard dependency on another unshipped milestone; it can ship before or after v2.5 / v2.6.
 **Goal:** prove seasons are a reusable system, not a Winterfest one-off, by shipping a second event on a data-driven season framework rather than a code fork.
 
 **Player promise:** "There is another time of year to come back to, and it works exactly like Winterfest does."
@@ -131,7 +145,7 @@ v2.3.1 (current: offline core + optional ladder/cloud + Party Co-op + relay)
 | --- | --- | --- |
 | **Season framework** | Reusable window, palette, biome, boss, cards, rewards, Codex tab and season registry in `seasonal.gd` / event data. | One season active at a time; outside the window the content is hidden, not deleted. Winterfest is not rewritten if that risks its progress. |
 | **Blood Moon** | **Crimson Mire** biome, **2 bosses**, **6 cards**, its own Codex tab. | Reuses the Bone Orchard palette and language. |
-| **Blood Moon rule (event-scoped)** | One visible rule packaged with the event data and previewed before the run. | It must not stack hidden modifiers with Contracts/Threat, must appear only while the event is active, and can be cut freely if it makes the season noisy. |
+| **Blood Moon rule (event-scoped)** | One visible rule packaged with the event data and previewed before the run. | **Cut (revision 19):** no clear, readable twist; the event ships as biome + bosses + cards + Codex. The data hook stays empty (`rule: {}`). |
 | **Season records** | Badge, countdown, best run per season, Codex completion; local only. | No FOMO penalty; old badges remain. Online play stays optional and unchanged; no new leaderboard. |
 
 **Why Blood Moon:** the autumn event reuses Bone Orchard, which already ships with bones decor and ring hazards - cheaper than a wholly new art direction. (An earlier spring "The Bloom" idea reusing The Hive is parked.)
@@ -183,7 +197,7 @@ v2.3.1 (current: offline core + optional ladder/cloud + Party Co-op + relay)
 
 1. **Blood Moon window?** **Locked (revision 18):** October 1 - October 31 local time, the mirror of Winterfest's December 1 - January 6. Test September 30 (off) / October 1 (on) / October 31 (on) / November 1 (off).
 2. **Rewards: Souls, titles, or cosmetics?** **Locked (revision 18):** Souls + badge + one title; no permanent stats. No reward grants power.
-3. **Does Blood Moon need a rule at all?** **Locked (revision 18):** decide after the slice 2 content playtests; default to cutting it if there is no clear, readable twist. Do not revive the parked generic modifier system. The final decision is recorded in revision 19.
+3. **Does Blood Moon need a rule at all?** **Decided (revision 19): cut.** After the slice 2 content playtests there was no clear, readable twist that did not duplicate an existing mechanic or stack a hidden modifier with Contracts/Threat. The event ships as biome + bosses + cards + Codex; the event-scoped rule hook stays data-only and empty. Do not revive the parked generic modifier system.
 
 ### Risks
 
