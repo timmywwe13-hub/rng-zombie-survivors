@@ -1,17 +1,17 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 19 (2026-12-23)
-**Current release:** v2.4.0 - Blood Moon
+**Roadmap revision:** 20 (2026-12-23)
+**Current release:** v2.4.1 - Blood Moon
 **Next milestone:** v2.5 - The Arsenal
 **After that:** v2.6 - Mastery & Polish
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 19 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed.
+This is revision 20 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant.
 
-> **Latest check (2026-12-23):** the v2.4 Blood Moon milestone is complete on branch `v2.4-blood-moon` (PR #1) with all slices 0-5 landed and the version bumped to **2.4.0**. `main` and the public site remain **v2.3.1** (commit `34b616e`) until the PR is merged and the site is republished; nothing is deployed to surge from the branch. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
+> **Latest check (2026-12-23):** v2.4.0 (PR #1) and the guide audit (PR #2) are merged to `main` at `05c4c9d`. The v2.4.1 patch fixes the invisible Blood Moon bosses: Sanguine Stag and Mire Sovereign were missing from `Art.ZOMBIE_VARIANTS`, so `Art.zombie_region()` returned an empty rect and `zombie.gd:_draw()` returned early, hiding the body, HP bar and telegraphs. The patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (v2.4.0):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.0**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.4.1):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.1**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
 
 ### Revision 18 - v2.4 decisions locked (2026-12-23)
 
@@ -37,9 +37,18 @@ Also recorded in revision 19:
 - **Slice 4 season records shipped:** the event hub shows the player's local record (track or badge + title, best wave, cards collected); the profile gains a SEASONS section with badge/title + track, best run and Codex completion per season; old saves backfill the new season keys without touching Winterfest progress or old badges.
 - **Balance changes:** the new content's numbers are listed in the v2.4 release notes / PR; no existing card, boss or biome numbers were changed.
 
+### Revision 20 - v2.4.1 Blood Moon boss render fix (2026-12-23)
+
+The v2.4.0 build shipped the two Blood Moon bosses invisible in gameplay: `autoload/art_cache.gd` did not list `sanguine_stag` or `mire_sovereign` in `ZOMBIE_VARIANTS`, so `Art.zombie_region()` returned an empty rect and `zombie.gd:_draw()` returned before drawing the body, HP bar and telegraphs. The Codex was unaffected because it draws through `EntityArt.zombie_shape` directly.
+
+- **Fix:** both types are now baked into the zombie atlas (`ZOMBIE_VARIANTS`), using the existing `stag` and `sovereign` shapes in `EntityArt`.
+- **Regression guard:** `--entityids` asserts every key in `Balance.ZOMBIE_TYPES` has a variant in `Art.ZOMBIE_VARIANTS` and a non-empty atlas region.
+- **Verification:** `--boss` captures both bosses (`tests/17_boss_sanguine_stag.png`, `tests/18_boss_mire_sovereign.png`); `--smoke`, `--boss`, `--eventmoon`, `--season`, `--entityids`, `--meta`, `--codex`, `--lobby` and the quick suite pass.
+- **Scope:** patch only; no new content, no balance changes, no change to wave pacing, boss rotation or draft pool. The pre-existing Censer data/runtime mismatch is untouched.
+
 ---
 
-## What the game is now (v2.4.0 baseline)
+## What the game is now (v2.4.1 baseline)
 
 | Area | Current state |
 | --- | --- |
