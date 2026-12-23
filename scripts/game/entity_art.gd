@@ -72,6 +72,10 @@ static func zombie_shape(ci: CanvasItem, shape: String, radius: float, base: Col
 			_draw_krampus(ci, radius, base)
 		"frost_king":
 			_draw_frost_king(ci, radius, base)
+		"stag":
+			_draw_stag(ci, radius, base)
+		"sovereign":
+			_draw_sovereign(ci, radius, base)
 		"censer":
 			_draw_censer(ci, radius, base)
 		"stalker":
@@ -425,6 +429,67 @@ static func _draw_frost_king(ci: CanvasItem, radius: float, base: Color) -> void
 		Vector2(sx, -radius * 0.60), Vector2(sx - radius * 0.16, -radius * 0.86),
 	]), Color("#b8f2ff"))
 	ci.draw_arc(Vector2.ZERO, radius * 1.06, 0.0, TAU, 32, Color(0.55, 0.90, 1.0, 0.55), 2.5)
+
+static func _draw_stag(ci: CanvasItem, radius: float, base: Color) -> void:
+	# A blood-soaked stag: dark hide, pale ribcage, branching bone antlers.
+	ci.draw_circle(Vector2.ZERO, radius * 1.26, Color(0.75, 0.10, 0.12, 0.10))
+	ci.draw_circle(Vector2(-radius * 0.62, radius * 0.30), radius * 0.52, base.darkened(0.42))
+	ci.draw_circle(Vector2(radius * 0.62, radius * 0.30), radius * 0.52, base.darkened(0.42))
+	ci.draw_circle(Vector2.ZERO, radius, base.darkened(0.30))
+	ci.draw_circle(Vector2(0, radius * 0.10), radius * 0.80, base)
+	for k in 3:
+		var ry := radius * (0.02 + float(k) * 0.20)
+		ci.draw_arc(Vector2(0, ry), radius * 0.46, 0.25, PI - 0.25, 12, Color(0.95, 0.86, 0.72, 0.55), 2.5)
+	ci.draw_circle(Vector2(0, -radius * 0.52), radius * 0.44, base.darkened(0.18))
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(-radius * 0.22, -radius * 0.62), Vector2(0, -radius * 0.98),
+		Vector2(radius * 0.22, -radius * 0.62),
+	]), base.darkened(0.34))
+	for side in [-1.0, 1.0]:
+		var root := Vector2(side * radius * 0.24, -radius * 0.86)
+		var tip := Vector2(side * radius * 0.92, -radius * 1.62)
+		ci.draw_line(root, tip, Color("#e9d8b4"), 6.0)
+		ci.draw_line(root.lerp(tip, 0.35), root.lerp(tip, 0.35) + Vector2(side * radius * 0.42, -radius * 0.10), Color("#e9d8b4"), 4.0)
+		ci.draw_line(root.lerp(tip, 0.62), root.lerp(tip, 0.62) + Vector2(side * radius * 0.34, radius * 0.14), Color("#e9d8b4"), 4.0)
+		ci.draw_line(root.lerp(tip, 0.82), root.lerp(tip, 0.82) + Vector2(side * radius * 0.30, -radius * 0.16), Color("#fff3bf"), 3.0)
+		ci.draw_circle(tip, 3.0, Color("#ff8787"))
+	ci.draw_circle(Vector2(-radius * 0.16, -radius * 0.56), radius * 0.09, Color("#ff4d4d"))
+	ci.draw_circle(Vector2(radius * 0.16, -radius * 0.56), radius * 0.09, Color("#ff4d4d"))
+	ci.draw_circle(Vector2(-radius * 0.16, -radius * 0.56), radius * 0.035, Color("#ffe066"))
+	ci.draw_circle(Vector2(radius * 0.16, -radius * 0.56), radius * 0.035, Color("#ffe066"))
+	ci.draw_arc(Vector2.ZERO, radius * 1.04, 0.0, TAU, 32, Color(0.90, 0.22, 0.22, 0.55), 2.5)
+
+static func _draw_sovereign(ci: CanvasItem, radius: float, base: Color) -> void:
+	# A crowned mire lord: tattered cloak, bone crown, a blood orb in each hand.
+	ci.draw_circle(Vector2.ZERO, radius * 1.30, Color(0.62, 0.08, 0.20, 0.10))
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(-radius * 0.92, radius * 0.98), Vector2(-radius * 0.62, -radius * 0.34),
+		Vector2(0, -radius * 0.66), Vector2(radius * 0.62, -radius * 0.34),
+		Vector2(radius * 0.92, radius * 0.98),
+	]), base.darkened(0.48))
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(-radius * 0.60, radius * 0.86), Vector2(-radius * 0.36, -radius * 0.18),
+		Vector2(0, -radius * 0.48), Vector2(radius * 0.36, -radius * 0.18),
+		Vector2(radius * 0.60, radius * 0.86),
+	]), base.darkened(0.20))
+	ci.draw_circle(Vector2(0, -radius * 0.30), radius * 0.40, Color("#1a0a10"))
+	ci.draw_circle(Vector2(-radius * 0.15, -radius * 0.36), radius * 0.075, Color("#ff6b6b"))
+	ci.draw_circle(Vector2(radius * 0.15, -radius * 0.36), radius * 0.075, Color("#ff6b6b"))
+	ci.draw_arc(Vector2(0, -radius * 0.12), radius * 0.16, 0.15, PI - 0.15, 10, Color("#ffd8a8"), 2.5)
+	ci.draw_colored_polygon(PackedVector2Array([
+		Vector2(-radius * 0.44, -radius * 0.64), Vector2(-radius * 0.52, -radius * 1.16),
+		Vector2(-radius * 0.22, -radius * 0.84), Vector2(0, -radius * 1.28),
+		Vector2(radius * 0.22, -radius * 0.84), Vector2(radius * 0.52, -radius * 1.16),
+		Vector2(radius * 0.44, -radius * 0.64),
+	]), Color("#e9d8b4"))
+	ci.draw_circle(Vector2(0, -radius * 0.90), radius * 0.085, Color("#e03131"))
+	for side in [-1.0, 1.0]:
+		var orb := Vector2(side * radius * 0.98, radius * 0.10)
+		ci.draw_circle(orb, radius * 0.30, Color(0.88, 0.18, 0.24, 0.18))
+		ci.draw_circle(orb, radius * 0.20, Color("#c92a2a"))
+		ci.draw_circle(orb + Vector2(-radius * 0.06, -radius * 0.06), radius * 0.07, Color("#ff8787"))
+		ci.draw_line(Vector2(side * radius * 0.60, radius * 0.06), orb, base.darkened(0.40), 8.0)
+	ci.draw_arc(Vector2.ZERO, radius * 1.06, 0.0, TAU, 32, Color(0.88, 0.20, 0.28, 0.55), 2.5)
 
 static func _draw_golden(ci: CanvasItem, radius: float, base: Color) -> void:
 	ci.draw_circle(Vector2.ZERO, radius * 1.4, Color(1, 0.82, 0.2, 0.10))

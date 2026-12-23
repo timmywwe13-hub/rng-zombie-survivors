@@ -125,6 +125,7 @@ var dash_dir := Vector2.ZERO
 var ward_timer := 0.0
 var toll_cooldown := 3.0
 var lane_volley_cooldown := 3.0
+var ring_cooldown := 4.0
 var phase := 1
 
 func _ready() -> void:
@@ -235,6 +236,7 @@ func setup(p_type: String, p_wave: int, p_elite: bool, p_player: Node2D, p_modif
 	volley_cooldown = float(data.get("volley_cooldown", 3.0)) * GameState.mod("boss_cooldown")
 	toll_cooldown = float(data.get("toll_cooldown", 5.0)) * GameState.mod("boss_cooldown")
 	lane_volley_cooldown = float(data.get("lane_cooldown", 4.0)) * GameState.mod("boss_cooldown")
+	ring_cooldown = float(data.get("ring_cooldown", 5.0)) * GameState.mod("boss_cooldown")
 	phase = 1
 	dash_state = "idle"
 	dash_timer = 0.0
@@ -384,6 +386,10 @@ func _physics_process(delta: float) -> void:
 			_process_krampus(dist, dir, delta)
 		elif behavior == "boss_frost":
 			_process_frost(dist, dir, delta)
+		elif behavior == "boss_stag":
+			_process_stag(dist, dir, delta)
+		elif behavior == "boss_sovereign":
+			_process_sovereign(dist, dir, delta)
 		elif behavior == "boss_bellkeeper":
 			_process_bellkeeper(dist, dir, delta)
 		elif behavior == "boss_hollow_sun":
@@ -462,6 +468,10 @@ func _process_batched(delta: float) -> void:
 			_process_krampus(dist, dir, delta)
 		elif behavior == "boss_frost":
 			_process_frost(dist, dir, delta)
+		elif behavior == "boss_stag":
+			_process_stag(dist, dir, delta)
+		elif behavior == "boss_sovereign":
+			_process_sovereign(dist, dir, delta)
 		else:
 			_process_boss(dist, dir, delta)
 		return
@@ -764,6 +774,61 @@ func _process_frost(dist: float, dir: Vector2, delta: float) -> void:
 		AudioManager.play("boss_warning", 0.80, -4.0)
 	if dist <= radius + Balance.PLAYER_RADIUS + 4.0 and contact_cooldown <= 0.0:
 		contact_cooldown = 0.45
+		contact_player.emit(contact_damage, player)
+
+func _process_stag(dist: float, dir: Vector2, delta: float) -> void:
+	_apply_move(dir * effective_speed() * 0.78, delta)
+	lane_cooldown -= delta
+	if lane_cooldown <= 0.0 and dist < 1000.0:
+		lane_cooldown = float(data.get("lane_cooldown", 6.0)) * GameState.mod("boss_cooldown")
+		lane_strike.emit(player.global_position,
+			float(data.get("lane_telegraph", 1.1)),
+			float(data.get("lane_duration", 2.4)),
+			float(data.get("lane_damage", 16.0)) * Balance.damage_scale(wave) * GameState.mod("enemy_damage"),
+			float(data.get("lane_width", 100.0)))
+		AudioManager.play("boss_warning", 1.05, -8.0)
+	summon_cooldown -= delta
+	if summon_cooldown <= 0.0 and dist < 1100.0:
+		summon_cooldown = float(data.get("summon_cooldown", 9.0)) * GameState.mod("boss_cooldown")
+		pack_call.emit(global_position, int(data.get("summon_count", 3)))
+		AudioManager.play("boss_warning", 1.4, -7.0)
+	if dist <= radius + Balance.PLAYER_RADIUS + 4.0 and contact_cooldown <= 0.0:
+		contact_cooldown = 0.45
+		contact_player.emit(contact_damage, player)
+
+func _process_sovereign(dist: float, dir: Vector2, delta: float) -> void:
+	phase = 2 if (max_hp > 0.0 and hp <= max_hp * 0.5) else 1
+	_apply_move(dir * effective_speed() * (0.55 if phase == 1 else 0.68), delta)
+	ring_cooldown -= delta
+	if ring_cooldown <= 0.0 and dist < 1000.0:
+		var ring_cd := float(data.get("ring_cooldown", 6.0))
+		ring_cooldown = (ring_cd if phase == 1 else ring_cd * 0.78) * GameState.mod("boss_cooldown")
+		ring_strike.emit(player.global_position,
+			float(data.get("ring_inner", 0.0)),
+			float(data.get("ring_outer", 230.0)),
+			float(data.get("ring_band", 40.0)),
+			float(data.get("ring_telegraph", 1.2)),
+			float(data.get("ring_expand", 1.1)),
+			float(data.get("ring_damage", 20.0)) * Balance.damage_scale(wave) * GameState.mod("enemy_damage"))
+	volley_cooldown -= delta
+	if volley_cooldown <= 0.0 and dist < 900.0:
+		var volley_cd := float(data.get("volley_cooldown", 4.8))
+		volley_cooldown = (volley_cd if phase == 1 else volley_cd * 0.8) * GameState.mod("boss_cooldown")
+		var count := int(data.get("volley_count", 5)) + (2 if phase == 2 else 0)
+		var volley_damage := float(data.get("volley_damage", 12.0)) * Balance.damage_scale(wave) * GameState.mod("enemy_damage")
+		for i in count:
+			var offset := (float(i) - float(count - 1) * 0.5) * float(data.get("volley_spread", 0.17))
+			request_projectile.emit(global_position + dir * radius, dir.rotated(offset),
+				volley_damage, float(data.get("volley_speed", 300.0)))
+		AudioManager.play("shoot", 0.8, -8.0)
+	summon_cooldown -= delta
+	if summon_cooldown <= 0.0 and dist < 1100.0:
+		summon_cooldown = float(data.get("summon_cooldown", 11.0)) * GameState.mod("boss_cooldown")
+		summon_requested.emit(String(data.get("summon_type", "stalker")),
+			int(data.get("summon_count", 2)) + (1 if phase == 2 else 0))
+		AudioManager.play("boss_warning", 1.35, -10.0)
+	if dist <= radius + Balance.PLAYER_RADIUS + 4.0 and contact_cooldown <= 0.0:
+		contact_cooldown = 0.5
 		contact_player.emit(contact_damage, player)
 
 func _in_draw_range() -> bool:

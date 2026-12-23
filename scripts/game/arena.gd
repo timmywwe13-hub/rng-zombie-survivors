@@ -42,6 +42,14 @@ func _build_decor() -> void:
 			decor.append({"kind": "bone", "pos": Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y)), "r": rng.randf_range(5.0, 13.0)})
 		_sprinkle_broadcast(half)
 		return
+	if biome == "crimson_mire":
+		rng.seed = 20261001
+		for i in 42:
+			decor.append({"kind": "tree", "pos": Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y)), "r": rng.randf_range(18.0, 42.0)})
+		for i in 34:
+			decor.append({"kind": "bone", "pos": Vector2(rng.randf_range(-half.x, half.x), rng.randf_range(-half.y, half.y)), "r": rng.randf_range(5.0, 13.0)})
+		_sprinkle_broadcast(half)
+		return
 	if biome == "the_hive":
 		rng.seed = 20261031
 		for i in 38:
@@ -121,6 +129,10 @@ func _draw() -> void:
 			_draw_decor(d)
 	elif biome == "bone_orchard":
 		draw_rect(arena_rect, Color(0.24, 0.25, 0.12, 0.22))
+		for d in decor:
+			_draw_decor(d)
+	elif biome == "crimson_mire":
+		draw_rect(arena_rect, Color(0.42, 0.08, 0.10, 0.24))
 		for d in decor:
 			_draw_decor(d)
 	elif biome == "the_hive":

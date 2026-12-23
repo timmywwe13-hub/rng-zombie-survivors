@@ -8,6 +8,11 @@ var _speed5 := false
 
 func _ready() -> void:
 	_speed5 = GameState.has_speed5()
+	# Test-only: --biome <id> forces the next run's biome (playtest harnesses).
+	var uargs := OS.get_cmdline_user_args()
+	for i in uargs.size():
+		if String(uargs[i]) == "--biome" and i + 1 < uargs.size():
+			GameState.forced_biome = String(uargs[i + 1])
 	# AI playtest bot: plays a real run through real input. See playtest_bot.gd.
 	if "--playtest" in OS.get_cmdline_user_args():
 		var bot_script: Script = load("res://scripts/debug/playtest_bot.gd")
@@ -55,6 +60,9 @@ func _ready() -> void:
 		return
 	if "--eventfest" in OS.get_cmdline_user_args():
 		call_deferred("_eventfest")
+		return
+	if "--eventmoon" in OS.get_cmdline_user_args():
+		call_deferred("_eventmoon")
 		return
 	if "--date" in OS.get_cmdline_user_args():
 		call_deferred("_date")
@@ -409,6 +417,154 @@ func _eventfest() -> void:
 		(results.get("event_cards", []) as Array).size(), int(results.get("gifts", 0)), int(results.get("total", 0))])
 	get_tree().quit(0)
 
+## v2.4 --eventmoon: Blood Moon content end to end. Enters Crimson Mire on an
+## October date, meets both bosses and proves their counters fire, collects all
+## six cards, gifts, the Act II track step, the collection reward, the track
+## reward and the badge + title, then ends the run and restores the save.
+func _eventmoon() -> void:
+	Seasonal.set_test_date("2026-10-15")
+	var saved_data: Dictionary = SaveManager.data.duplicate(true)
+	var saved_run: Dictionary = GameState.run.duplicate(true)
+	var saved_stats: Dictionary = GameState.stats.duplicate(true)
+	var saved_upgrades: Dictionary = GameState.run_upgrades.duplicate(true)
+	var saved_banished: Array = GameState.banished.duplicate()
+	var saved_synergies: Array = GameState.active_synergies.duplicate()
+	var saved_seed: int = GameState.run_seed
+	var saved_forced_biome: String = GameState.forced_biome
+	SaveManager.data.settings["auto_pick"] = false
+	SaveManager.data.settings["screen_shake"] = 0.0
+	GameState.forced_biome = Seasonal.biome(Seasonal.active_id())
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	await _frames(40)
+	var game := get_tree().current_scene
+	if game == null or not game.has_method("_create_zombie"):
+		print("EVENT_FAIL scene did not load")
+		get_tree().quit(1)
+		return
+	var fail: Array = []
+	print("EVENT_STATE active=%s season=%s title=%s biome=%s" % [str(Seasonal.is_active()), Seasonal.active_id(), Seasonal.event_title(), String(GameState.run.get("biome", ""))])
+	print("EVENT_CARDS %s" % str(UpgradeDatabase.event_ids(Seasonal.BLOOD_MOON)))
+	print("EVENT_ROTATION wave10=%s wave20=%s wave30=%s" % [
+		Balance.boss_type_for_wave(10, Seasonal.active_id()), Balance.boss_type_for_wave(20, Seasonal.active_id()), Balance.boss_type_for_wave(30, Seasonal.active_id())])
+	if Seasonal.active_id() != Seasonal.BLOOD_MOON:
+		fail.append("not_active")
+	if String(GameState.run.get("biome", "")) != "crimson_mire":
+		fail.append("biome_%s" % String(GameState.run.get("biome", "")))
+	if String(GameState.run.get("event", "")) != Seasonal.BLOOD_MOON:
+		fail.append("run_event_%s" % String(GameState.run.get("event", "")))
+	if Balance.boss_type_for_wave(10, Seasonal.active_id()) != "sanguine_stag" or Balance.boss_type_for_wave(20, Seasonal.active_id()) != "mire_sovereign":
+		fail.append("rotation")
+	if UpgradeDatabase.event_ids(Seasonal.BLOOD_MOON).size() != 6:
+		fail.append("card_count")
+	if String(game.hazards.biome) != "crimson_mire" or game.hazards.hazards.is_empty():
+		fail.append("biome_hazard_missing")
+	game.player.invincible_timer = 999999.0
+	# Sanguine Stag: antler lanes + runner pack call.
+	var stag = game._create_zombie("sanguine_stag", false, game.player.global_position + Vector2(180, 0))
+	await _frames(30)
+	if stag == null or not is_instance_valid(stag) or not stag.alive:
+		fail.append("stag_missing")
+	else:
+		print("EVENT_STAG hp=%.0f behavior=%s" % [float(stag.hp), String(stag.behavior)])
+		stag.set_physics_process(false)
+		var lanes_before: int = game.hazards.lanes.size()
+		var crowd_before: int = game.zombies.size()
+		stag.lane_cooldown = 0.0
+		stag.summon_cooldown = 0.0
+		stag._process_stag(500.0, Vector2.ZERO, 0.016)
+		var stag_lanes: int = game.hazards.lanes.size() - lanes_before
+		var stag_runners := 0
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "runner":
+				stag_runners += 1
+		print("EVENT_STAG_ACT lanes=%d runners=%d" % [stag_lanes, stag_runners])
+		if stag_lanes < 2:
+			fail.append("stag_no_lane")
+		if game.zombies.size() <= crowd_before or stag_runners < 1:
+			fail.append("stag_no_pack")
+		stag.take_damage(999999.0, false, Vector2.RIGHT, 0.0, "test")
+	await _frames(20)
+	# Mire Sovereign: player-centered ring, blood volley, stalker summons, phase 2.
+	var sov = game._create_zombie("mire_sovereign", false, game.player.global_position + Vector2(-180, 0))
+	await _frames(30)
+	if sov == null or not is_instance_valid(sov) or not sov.alive:
+		fail.append("sovereign_missing")
+	else:
+		print("EVENT_SOVEREIGN hp=%.0f behavior=%s" % [float(sov.hp), String(sov.behavior)])
+		sov.set_physics_process(false)
+		var rings_before: int = game.hazards.rings.size()
+		var bullets_before: int = game.bullets.size()
+		var crowd_before2: int = game.zombies.size()
+		sov.ring_cooldown = 0.0
+		sov.volley_cooldown = 0.0
+		sov.summon_cooldown = 0.0
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		var sov_rings: int = game.hazards.rings.size() - rings_before
+		var sov_bullets: int = game.bullets.size() - bullets_before
+		var sov_stalkers := 0
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "stalker":
+				sov_stalkers += 1
+		print("EVENT_SOVEREIGN_ACT rings=%d bullets=%d stalkers=%d phase=%d" % [sov_rings, sov_bullets, sov_stalkers, int(sov.phase)])
+		if sov_rings < 1:
+			fail.append("sovereign_no_ring")
+		if sov_bullets < 5:
+			fail.append("sovereign_no_volley")
+		if game.zombies.size() <= crowd_before2 or sov_stalkers < 1:
+			fail.append("sovereign_no_summon")
+		sov.hp = sov.max_hp * 0.45
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		if int(sov.phase) != 2:
+			fail.append("sovereign_no_phase2")
+		sov.take_damage(999999.0, false, Vector2.LEFT, 0.0, "test")
+	await _frames(20)
+	# Cards, gifts, the Act II track step, collection reward, track reward.
+	for id in UpgradeDatabase.event_ids(Seasonal.BLOOD_MOON):
+		var card := UpgradeDatabase.make_card(String(id), 3)
+		GameState._apply_card(card, false)
+	await _frames(10)
+	GameState.record_event_gift(Seasonal.BLOOD_MOON)
+	GameState.record_event_gift(Seasonal.BLOOD_MOON)
+	GameState.record_event_gift(Seasonal.BLOOD_MOON)
+	GameState.on_wave_cleared(21)
+	var found: Array = GameState.season_cards_found(Seasonal.BLOOD_MOON)
+	var bm: Dictionary = GameState.season_data(Seasonal.BLOOD_MOON)
+	var prog: Dictionary = Seasonal.track_progress(Seasonal.BLOOD_MOON)
+	print("EVENT_RESULT cards=%d bosses=%s claimed=%s gifts=%d track=%d/%d track_claimed=%s badge=%s title=%s" % [
+		found.size(), str(bm.get("bosses", [])), str(bm.get("collection_claimed", false)), int(bm.get("gifts", 0)),
+		int(prog.get("done", 0)), int(prog.get("total", 0)), str(Seasonal.track_claimed(Seasonal.BLOOD_MOON)),
+		str(Seasonal.badge_earned(Seasonal.BLOOD_MOON)), str(Seasonal.title_earned(Seasonal.BLOOD_MOON))])
+	if found.size() != 6:
+		fail.append("cards_%d" % found.size())
+	if not bool(bm.get("collection_claimed", false)):
+		fail.append("collection_not_claimed")
+	if not bool(prog.get("complete", false)) or not Seasonal.track_claimed(Seasonal.BLOOD_MOON):
+		fail.append("track_incomplete_%d_%d" % [int(prog.get("done", 0)), int(prog.get("total", 0))])
+	if not Seasonal.badge_earned(Seasonal.BLOOD_MOON) or not Seasonal.title_earned(Seasonal.BLOOD_MOON):
+		fail.append("badge_or_title_missing")
+	if Seasonal.badge_name(Seasonal.BLOOD_MOON) != "BLOOD MOON" or Seasonal.title_name(Seasonal.BLOOD_MOON) != "Mirewalker":
+		fail.append("badge_title_names")
+	var results: Dictionary = GameState.end_run()
+	print("EVENT_END biome=%s event=%s cards=%d gifts=%d souls=%d" % [
+		String(results.get("biome", "")), String(results.get("event", "")),
+		(results.get("event_cards", []) as Array).size(), int(results.get("gifts", 0)), int(results.get("total", 0))])
+	if String(results.get("event", "")) != Seasonal.BLOOD_MOON:
+		fail.append("results_event")
+	# Restore state so the harness leaves the test save as it found it.
+	SaveManager.data = saved_data
+	SaveManager.save_game()
+	GameState.run = saved_run
+	GameState.stats = saved_stats
+	GameState.run_upgrades = saved_upgrades
+	GameState.banished = saved_banished
+	GameState.active_synergies = saved_synergies
+	GameState.run_seed = saved_seed
+	GameState.forced_biome = saved_forced_biome
+	Seasonal.clear_test_overrides()
+	print("EVENT_RESULT fail=%s" % str(fail))
+	print("EVENTMOON_OK" if fail.is_empty() else "EVENTMOON_FAIL")
+	get_tree().quit(0 if fail.is_empty() else 1)
+
 func _codex() -> void:
 	await _frames(2)
 	var fail: Array = []
@@ -745,7 +901,7 @@ func _season() -> void:
 				if String(UpgradeDatabase.UPGRADES.get(String(c), {}).get("event", "")) != season_id:
 					fail.append("card_tag_%s_%s" % [season_id, String(c)])
 		else:
-			notes.append("%s pending %s" % [season_id, str(missing)])
+			fail.append("%s missing %s" % [season_id, str(missing)])
 	# Restore state.
 	SaveManager.data = saved_data
 	SaveManager.save_game()
@@ -3468,6 +3624,71 @@ func _boss() -> void:
 	print("HOLLOW_SUN_RESULT name=%s hp=%.0f behavior=%s phases=%s rings=%d bullets=%d" % [
 		String(sun.display_name), float(sun.hp), String(sun.behavior),
 		str(sun_phases), sun_rings, sun_bullets])
+	if sun != null and is_instance_valid(sun):
+		sun.queue_free()
+	await _frames(6)
+	var stag = game._create_zombie("sanguine_stag", false, game.player.global_position + Vector2(180, 60))
+	if stag != null:
+		stag.set_physics_process(false)
+	await _frames(20)
+	await _shot("17_boss_sanguine_stag")
+	var stag_lanes := 0
+	var stag_runners := 0
+	if stag != null:
+		var lanes_before: int = game.hazards.lanes.size()
+		var crowd_before: int = game.zombies.size()
+		stag.lane_cooldown = 0.0
+		stag.summon_cooldown = 0.0
+		stag._process_stag(500.0, Vector2.ZERO, 0.016)
+		stag_lanes = game.hazards.lanes.size() - lanes_before
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "runner":
+				stag_runners += 1
+		if stag_lanes < 2:
+			fail.append("stag_no_lane")
+		if game.zombies.size() <= crowd_before or stag_runners < 1:
+			fail.append("stag_no_pack")
+	print("STAG_RESULT name=%s hp=%.0f behavior=%s lanes=%d runners=%d" % [
+		String(stag.display_name), float(stag.hp), String(stag.behavior), stag_lanes, stag_runners])
+	if stag != null and is_instance_valid(stag):
+		stag.queue_free()
+	await _frames(6)
+	var sov = game._create_zombie("mire_sovereign", false, game.player.global_position + Vector2(-180, 60))
+	if sov != null:
+		sov.set_physics_process(false)
+	await _frames(20)
+	await _shot("18_boss_mire_sovereign")
+	var sov_rings := 0
+	var sov_bullets := 0
+	var sov_stalkers := 0
+	var sov_phase := 1
+	if sov != null:
+		var rings_before: int = game.hazards.rings.size()
+		var bullets_before: int = game.bullets.size()
+		var crowd_before: int = game.zombies.size()
+		sov.ring_cooldown = 0.0
+		sov.volley_cooldown = 0.0
+		sov.summon_cooldown = 0.0
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		sov_rings = game.hazards.rings.size() - rings_before
+		sov_bullets = game.bullets.size() - bullets_before
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "stalker":
+				sov_stalkers += 1
+		if sov_rings < 1:
+			fail.append("sovereign_no_ring")
+		if sov_bullets < 5:
+			fail.append("sovereign_no_volley")
+		if game.zombies.size() <= crowd_before or sov_stalkers < 1:
+			fail.append("sovereign_no_summon")
+		sov.hp = sov.max_hp * 0.45
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		sov_phase = int(sov.phase)
+		if sov_phase != 2:
+			fail.append("sovereign_no_phase2")
+	print("SOVEREIGN_RESULT name=%s hp=%.0f behavior=%s rings=%d bullets=%d stalkers=%d phase=%d" % [
+		String(sov.display_name), float(sov.hp), String(sov.behavior),
+		sov_rings, sov_bullets, sov_stalkers, sov_phase])
 	print("BOSS_RESULT fail=%s" % str(fail))
 	print("BOSS_OK" if fail.is_empty() else "BOSS_FAIL")
 	get_tree().quit(0 if fail.is_empty() else 1)

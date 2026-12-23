@@ -508,6 +508,80 @@ const UPGRADES := {
 		"event": "winterfest",
 		"min_rarity": 3,
 		"effects": {"damage_pct": 0.06, "regen_add": 0.2, "max_hp_add": 12.0}
+	},
+	# --- Blood Moon limited-time cards -------------------------------------
+	# Filtered out of the draft outside October 1 - October 31.
+	"moon_blood_tithe": {
+		"name": "Blood Tithe",
+		"icon": "blood",
+		"color": "#e03131",
+		"desc": "Every kill heals you, and your maximum health rises.",
+		"flavor": "The mire takes its cut. You take yours.",
+		"max_stacks": 2,
+		"weight": 24,
+		"event": "blood_moon",
+		"min_rarity": 2,
+		"effects": {"lifesteal_add": 0.25, "max_hp_add": 10.0}
+	},
+	"moon_crimson_edge": {
+		"name": "Crimson Edge",
+		"icon": "crit",
+		"color": "#ff6b6b",
+		"desc": "Critical hits land more often and bite harder.",
+		"flavor": "Under a red moon, every wound opens wide.",
+		"max_stacks": 2,
+		"weight": 22,
+		"event": "blood_moon",
+		"min_rarity": 2,
+		"effects": {"crit_chance_add": 0.02, "crit_mult_add": 0.10}
+	},
+	"moon_rot_bloom": {
+		"name": "Rot Bloom",
+		"icon": "burn",
+		"color": "#ff922b",
+		"desc": "Shots ignite and slow what they touch.",
+		"flavor": "Something sweet and rotten flowers in the wound.",
+		"max_stacks": 2,
+		"weight": 20,
+		"event": "blood_moon",
+		"min_rarity": 2,
+		"effects": {"burn_add": 2.0, "slow_add": 0.02}
+	},
+	"moon_grave_tide": {
+		"name": "Grave Tide",
+		"icon": "shockwave",
+		"color": "#b197fc",
+		"desc": "Stronger shockwaves and a little more armor.",
+		"flavor": "The dead roll in like the tide.",
+		"max_stacks": 2,
+		"weight": 18,
+		"event": "blood_moon",
+		"min_rarity": 2,
+		"effects": {"shockwave_add": 0.25, "armor_add": 1.0}
+	},
+	"moon_night_hunt": {
+		"name": "Night Hunt",
+		"icon": "speed",
+		"color": "#ffa94d",
+		"desc": "Move faster and fire faster.",
+		"flavor": "The hunt does not wait for sunrise.",
+		"max_stacks": 2,
+		"weight": 20,
+		"event": "blood_moon",
+		"min_rarity": 2,
+		"effects": {"move_speed_pct": 0.04, "fire_rate_pct": 0.04}
+	},
+	"moon_blessing": {
+		"name": "Blood Moon Blessing",
+		"icon": "moon",
+		"color": "#ffd166",
+		"desc": "Bonus damage, Soul gain, and health regeneration.",
+		"flavor": "The moon watches its favorites.",
+		"max_stacks": 2,
+		"weight": 14,
+		"event": "blood_moon",
+		"min_rarity": 3,
+		"effects": {"damage_pct": 0.06, "soul_gain_pct": 0.06, "regen_add": 0.15}
 	}
 }
 
