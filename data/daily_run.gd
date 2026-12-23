@@ -57,7 +57,7 @@ func route_for(date: String) -> Array:
 	var used_biomes: Array = []
 	var current := "frostline"
 	for gate_index in 3:
-		var biomes := DescentDatabase.gate_biomes(current, Seasonal.is_active())
+		var biomes := DescentDatabase.gate_biomes(current, Seasonal.active_id())
 		# Daily routes deliberately lead with the new biomes. They are fixed.
 		var biome := ""
 		if gate_index < 2:

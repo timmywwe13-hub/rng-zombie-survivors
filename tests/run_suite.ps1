@@ -69,6 +69,9 @@ $tests = [ordered]@{
   'downed'       = @('--downed')
   'daily'        = @('--daily')
   'online'       = @('--online')
+  # v2.4 seasons: window matrix + leak checks, and Blood Moon content end to end.
+  'season'       = @('--season')
+  'eventmoon'    = @('--eventmoon')
   # Destructive: keep last.
   'migration'    = @('--migration')
   'dayclock'     = @('--dayclock')

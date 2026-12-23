@@ -126,15 +126,24 @@ func contract(id: String) -> Dictionary:
 func threat(tier: int) -> Dictionary:
 	return THREATS[clampi(tier, 0, THREATS.size() - 1)]
 
-func gate_biomes(current: String, event_active: bool = false) -> Array:
+func gate_biomes(current: String, event_active = false) -> Array:
 	var out: Array = []
 	for id in GATE_BIOMES:
 		out.append(id)
 	for id in NORMAL_BIOMES:
 		if id != current:
 			out.append(id)
-	if event_active and current != "frostfall":
-		out.append("frostfall")
+	var sid := ""
+	if typeof(event_active) == TYPE_STRING:
+		sid = String(event_active)
+	elif bool(event_active):
+		sid = Seasonal.active_id()
+		if sid.is_empty():
+			sid = Seasonal.WINTERFEST
+	if not sid.is_empty():
+		var event_biome := Seasonal.biome(sid)
+		if not event_biome.is_empty() and current != event_biome:
+			out.append(event_biome)
 	for i in range(out.size() - 1, 0, -1):
 		if String(out[i]) == current:
 			out.remove_at(i)

@@ -315,7 +315,7 @@ safe(function lab() {
       var lines = effectLines(c.effects, D.rarity.power[o.rarity]);
       var req = c.kind === 'evolution'
         ? Object.keys(c.requires).map(function (k) { return D.cards[k].name + ' ×' + c.requires[k]; }).join(' + ')
-        : (c.kind === 'event' ? 'Winterfest card' : 'Base card');
+        : (c.kind === 'event' ? 'Event card' : 'Base card');
       b.innerHTML =
         '<div class="card-top"><span class="card-slot">Card 0' + (i + 1) + '</span><span class="card-rar">' +
           (c.kind === 'evolution' ? 'Evolution' : D.rarity.names[o.rarity]) + '</span></div>' +
@@ -510,8 +510,8 @@ safe(function timeline() {
     14: ['Hive elites', 'elite', 'Elites can split into runners on death.'],
     16: ['Plated elites', 'elite', 'Front shield plates appear on elites. Sunder or flank.'],
     20: ['Siege Warden + Gate', 'boss', 'Ember lanes. HP scaling jumps from +12% to +19% per wave right after this.'],
-    30: ['Alpha Brute + Gate', 'boss', 'Second cycle. Spawn queue is now 4 zombies per tick.'],
-    40: ['Siege Warden — Act IV clear', 'win', 'Beat this and the run is won. You can bank or roll straight into Endless.']
+    30: ['The Bellkeeper + Gate', 'boss', 'Toll rings and censer summons. Spawn queue is now 4 zombies per tick.'],
+    40: ['The Hollow Sun — Act IV clear', 'win', 'Beat this and the run is won. You can bank or roll straight into Endless.']
   };
   var maxQuota = 10 + 5 * 39;
   [1, 11, 21, 31].forEach(function (s, i) {
@@ -538,36 +538,57 @@ safe(function timeline() {
   }
 });
 
-/* ---------------------------------------------------------------- winterfest cards + countdown */
+/* ---------------------------------------------------------------- seasonal cards + countdown */
 safe(function fest() {
-  var box = document.getElementById('festCards');
-  if (box && D.cards) {
+  var boxes = { festCards: 'xmas_', moonCards: 'moon_' };
+  Object.keys(boxes).forEach(function (boxId) {
+    var box = document.getElementById(boxId);
+    if (!box || !D.cards) return;
     Object.keys(D.cards).forEach(function (id) {
       var c = D.cards[id];
-      if (c.kind !== 'event') return;
+      if (c.kind !== 'event' || id.indexOf(boxes[boxId]) !== 0) return;
       var s = el('span', c.minRarity === 3 ? 'epic' : '');
       s.textContent = c.name + (c.minRarity === 3 ? ' · Epic+' : ' · Rare+');
       box.appendChild(s);
     });
-  }
+  });
   var state = document.getElementById('festState');
   var days = document.getElementById('festDays');
   if (!state) return;
+  function windowFor(now, name, startMonth, startDay, endMonth, endDay) {
+    var y = now.getFullYear();
+    var start, end;
+    if (endMonth < startMonth) {
+      start = new Date(y - 1, startMonth, startDay);
+      end = new Date(y, endMonth, endDay);
+      if (now >= end) { start = new Date(y, startMonth, startDay); end = new Date(y + 1, endMonth, endDay); }
+    } else {
+      start = new Date(y, startMonth, startDay);
+      end = new Date(y, endMonth, endDay);
+      if (now >= end) { start = new Date(y + 1, startMonth, startDay); end = new Date(y + 1, endMonth, endDay); }
+    }
+    return { name: name, start: start, end: end };
+  }
   function check() {
     var now = new Date();
-    var y = now.getFullYear();
-    var start = new Date(y, 11, 1);
-    var end = new Date(y + 1, 0, 7);
-    var next = new Date(y, 11, 1);
-    if (now >= end) { start = new Date(y, 11, 1); next = start; }
-    if (now >= start && now < end) {
-      var left = Math.ceil((end - now) / 86400000);
-      state.textContent = 'Winterfest is live';
+    var seasons = [
+      windowFor(now, 'Blood Moon', 9, 1, 9, 31),
+      windowFor(now, 'Winterfest', 11, 1, 0, 6)
+    ];
+    var live = null;
+    var next = null;
+    seasons.forEach(function (s) {
+      if (now >= s.start && now < s.end) live = s;
+      else if (!next || s.start < next.start) next = s;
+    });
+    if (live) {
+      var left = Math.ceil((live.end - now) / 86400000);
+      state.textContent = live.name + ' is live';
       days.textContent = ' · ' + left + ' day' + (left === 1 ? '' : 's') + ' left';
-    } else {
-      var away = Math.ceil((next - now) / 86400000);
+    } else if (next) {
+      var away = Math.ceil((next.start - now) / 86400000);
       state.textContent = 'Off season';
-      days.textContent = ' · returns in ~' + away + ' days';
+      days.textContent = ' · ' + next.name + ' returns in ~' + away + ' days';
     }
   }
   check();

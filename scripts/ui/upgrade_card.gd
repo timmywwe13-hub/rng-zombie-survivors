@@ -81,14 +81,18 @@ func _draw() -> void:
 	var key_rect := Rect2(16 * sx, h * 0.1139, 28.0 * s, 24.0 * s)
 	UiKit.draw_panel(self, key_rect, Color(0.07, 0.09, 0.12, 0.95), Color(1, 1, 1, 0.12), 6, 1)
 	UiKit.draw_text_center(self, str(index), key_rect.get_center() + Vector2(0, 1), _fs(12, s), Color(0.86, 0.9, 0.96, dim))
-	# Limited-time Winterfest ribbon.
-	if not String(data.get("event", "")).is_empty():
+	# Limited-time seasonal ribbon (the card's own season names it).
+	var event_id := String(data.get("event", ""))
+	if not event_id.is_empty():
+		var season := Seasonal.season(event_id)
+		var ribbon := String(season.get("name", event_id)).to_upper()
 		var ev_rect := Rect2(w - m - 84.0 * sx, h * 0.1139, 84.0 * sx, 19.0 * s)
 		UiKit.draw_panel(self, ev_rect, Color(0.34, 0.07, 0.09, 0.92), Color(1.0, 0.72, 0.32, 0.55), 5, 1)
-		UiKit.draw_text_center(self, "WINTERFEST", ev_rect.get_center() + Vector2(0, 1), _fs(7, s), Color(1.0, 0.86, 0.60))
+		UiKit.draw_text_center(self, ribbon, ev_rect.get_center() + Vector2(0, 1), _fs(7, s), Color(1.0, 0.86, 0.60))
+		var dot_col: Color = season.get("theme", {}).get("snow", Color(0.72, 0.94, 1.0))
 		for k in 3:
 			draw_circle(Vector2(ev_rect.position.x - 7.0 * sx - float(k) * 4.0 * sx, ev_rect.position.y + 9.0 * s),
-				maxf(1.0, 1.2 * s), Color(0.72, 0.94, 1.0, 0.65))
+				maxf(1.0, 1.2 * s), Color(dot_col.r, dot_col.g, dot_col.b, 0.65))
 	# Icon medallion.
 	var ic := Vector2(w * 0.5, h * 0.2376)
 	draw_circle(ic, 38.0 * s, Color(icon_col.r, icon_col.g, icon_col.b, 0.08 * dim))

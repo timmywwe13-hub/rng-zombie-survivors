@@ -164,8 +164,9 @@ func _build() -> void:
 		"SPEND SOULS TO BEGIN", "star", XMAS_ICE, _open_tree), "tree", ["prep"])
 	cards["rebirth"] = _add_card("rebirth", _make_card("REBIRTH & PACTS",
 		"RESET FOR PERMANENT POWER", "revive", XMAS_GOLD, _open_rebirth), "rebirth", ["prep"])
-	cards["event_card"] = _add_card("event_card", _make_card("WINTERFEST",
-		"SEASONAL EVENT", "snow", XMAS_ICE, _open_event), "event_card", ["prep"])
+	var featured := Seasonal.featured()
+	cards["event_card"] = _add_card("event_card", _make_card(String(featured.get("name", "EVENT")).to_upper(),
+		"SEASONAL EVENT", String(featured.get("icon", "snow")), XMAS_ICE, _open_event), "event_card", ["prep"])
 	cards["tutorial2"] = _add_card("tutorial2", _make_card("HOW TO PLAY",
 		"THE 60-SECOND BRIEFING", "book", XMAS_ICE, _on_tutorial_pressed), "tutorial2", ["prep"])
 
@@ -501,23 +502,27 @@ func _make_event_button() -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var live := Seasonal.is_active()
-	var accent := XMAS_GOLD if live else Color("#7d8f9c")
+	var featured := Seasonal.featured()
+	var theme: Dictionary = featured.get("theme", {})
+	var accent: Color = theme.get("gold", XMAS_GOLD) if live else Color("#7d8f9c")
+	var ice: Color = theme.get("ice", XMAS_ICE)
+	var red: Color = theme.get("red", XMAS_RED)
 	b.add_theme_stylebox_override("normal", UiKit.box(Color(0.10, 0.055, 0.035, 0.94), Color(accent.r, accent.g, accent.b, 0.55), 10, 1, 0, 0))
 	b.add_theme_stylebox_override("hover", UiKit.box(Color(0.19, 0.09, 0.045, 0.99), accent, 10, 1, 0, 0))
 	b.add_theme_stylebox_override("pressed", UiKit.box(Color(0.07, 0.035, 0.02, 1.0), accent, 10, 2, 0, 0))
-	b.add_theme_stylebox_override("focus", UiKit.box(Color.TRANSPARENT, Color(XMAS_ICE.r, XMAS_ICE.g, XMAS_ICE.b, 0.9), 10, 2, 0, 0))
+	b.add_theme_stylebox_override("focus", UiKit.box(Color.TRANSPARENT, Color(ice.r, ice.g, ice.b, 0.9), 10, 2, 0, 0))
 	b.pressed.connect(_open_event)
 	var dot := ColorRect.new()
-	dot.color = XMAS_RED if live else Color(0.55, 0.62, 0.70, 1.0)
+	dot.color = red if live else Color(0.55, 0.62, 0.70, 1.0)
 	dot.position = Vector2(12, 13)
 	dot.size = Vector2(5, 5)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(dot)
-	var title := UiKit.label(Seasonal.event_title(), 10, Color("#ffe0a3")) if live else UiKit.label("WINTERFEST", 10, Color(0.72, 0.78, 0.84))
+	var title := UiKit.label(Seasonal.event_title(String(featured.get("id", ""))), 10, Color("#ffe0a3")) if live else UiKit.label(String(featured.get("name", "EVENT")).to_upper(), 10, Color(0.72, 0.78, 0.84))
 	title.position = Vector2(24, 5)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(title)
-	var sub := UiKit.label("LIVE  ·  %s" % Seasonal.countdown_text() if live else "RETURNS DECEMBER 1", 7, Color(XMAS_GOLD.r, XMAS_GOLD.g, XMAS_GOLD.b, 0.80) if live else Color(0.48, 0.55, 0.62))
+	var sub := UiKit.label("LIVE  ·  %s" % Seasonal.countdown_text() if live else String(featured.get("returns", "")), 7, Color(accent.r, accent.g, accent.b, 0.80) if live else Color(0.48, 0.55, 0.62))
 	sub.position = Vector2(24, 19)
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(sub)
@@ -798,7 +803,7 @@ func _refresh_all_copy() -> void:
 	if event_card != null:
 		var e_sub := event_card.get_node_or_null("Subtitle") as Label
 		if e_sub != null:
-			e_sub.text = ("LIVE  ·  %s" % Seasonal.countdown_text()) if Seasonal.is_active() else "RETURNS DECEMBER 1"
+			e_sub.text = ("LIVE  ·  %s" % Seasonal.countdown_text()) if Seasonal.is_active() else String(Seasonal.featured().get("returns", ""))
 	var tut_card := _card_node("tutorial")
 	if tut_card != null:
 		var t_sub := tut_card.get_node_or_null("Subtitle") as Label
@@ -1162,7 +1167,7 @@ func _on_event_closed() -> void:
 	_focus_first()
 
 func _on_event_start() -> void:
-	GameState.forced_biome = "frostfall"
+	GameState.forced_biome = Seasonal.event_biome_id()
 	_start_run()
 
 func _open_credits() -> void:
@@ -1311,9 +1316,11 @@ func _draw_topbar(vp: Vector2) -> void:
 		Color(XMAS_GOLD.r, XMAS_GOLD.g, XMAS_GOLD.b, 0.62), 9, 1)
 	UiKit.draw_icon(self, Vector2(32, 31), 8.0, XMAS_GOLD, "star")
 	UiKit.draw_text(self, "RNG ZOMBIE SURVIVORS", Vector2(60, 29), 12, Color(0.94, 0.97, 1.0))
-	var kicker := "SURVIVAL ROGUELITE  ·  WINTERFEST EDITION" if Seasonal.is_active() else "SURVIVAL ROGUELITE  ·  THE LOBBY"
+	var season_theme: Dictionary = Seasonal.theme()
+	var season_gold: Color = season_theme.get("gold", XMAS_GOLD)
+	var kicker := "SURVIVAL ROGUELITE  ·  %s EDITION" % String(Seasonal.active().get("name", "")).to_upper() if Seasonal.is_active() else "SURVIVAL ROGUELITE  ·  THE LOBBY"
 	UiKit.draw_text(self, kicker, Vector2(60, 45), 7,
-		Color(XMAS_GOLD.r, XMAS_GOLD.g, XMAS_GOLD.b, 0.72) if Seasonal.is_active() else Color(0.44, 0.56, 0.62))
+		Color(season_gold.r, season_gold.g, season_gold.b, 0.72) if Seasonal.is_active() else Color(0.44, 0.56, 0.62))
 	var saved := ""
 	if not SaveManager.last_load_error.is_empty():
 		saved = "  ·  RECOVERED"
@@ -1322,11 +1329,12 @@ func _draw_topbar(vp: Vector2) -> void:
 	if Seasonal.is_active():
 		var badge := Seasonal.event_title()
 		var bw := ThemeDB.fallback_font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 20.0
-		UiKit.draw_pill(self, Rect2(vp.x - 22.0 - bw, 40.0, bw, 15.0), XMAS_GOLD, 0.14, 6)
+		UiKit.draw_pill(self, Rect2(vp.x - 22.0 - bw, 40.0, bw, 15.0), season_gold, 0.14, 6)
 		UiKit.draw_text_right(self, badge, Vector2(vp.x - 32, 51), 8,
-			Color(XMAS_GOLD.r, XMAS_GOLD.g, XMAS_GOLD.b, 0.95))
+			Color(season_gold.r, season_gold.g, season_gold.b, 0.95))
 	else:
-		UiKit.draw_text_right(self, "WINTERFEST RETURNS DEC 1", Vector2(vp.x - 22, 47), 7,
+		var next_season := Seasonal.featured()
+		UiKit.draw_text_right(self, "%s %s" % [String(next_season.get("name", "")).to_upper(), String(next_season.get("short_returns", ""))], Vector2(vp.x - 22, 47), 7,
 			Color(0.52, 0.60, 0.64))
 
 func _draw_rail_chrome(vp: Vector2) -> void:
@@ -1428,9 +1436,10 @@ func _draw_footer(vp: Vector2) -> void:
 	if not _compact and Mobile != null and Mobile.touch_ui:
 		return
 	if not _compact:
-		var tail := "HAPPY WINTERFEST" if Seasonal.is_active() else "AUTO-FIRE  ·  DRAG TO MOVE"
+		var tail := String(Seasonal.active().get("footer", "AUTO-FIRE  ·  DRAG TO MOVE")) if Seasonal.is_active() else "AUTO-FIRE  ·  DRAG TO MOVE"
+		var tail_col: Color = Seasonal.theme().get("gold", XMAS_GOLD) if Seasonal.is_active() else Color(0.34, 0.42, 0.52)
 		UiKit.draw_text_right(self, tail, Vector2(vp.x - 22, vp.y - 12), 7,
-			Color(XMAS_GOLD.r, XMAS_GOLD.g, XMAS_GOLD.b, 0.55) if Seasonal.is_active() else Color(0.34, 0.42, 0.52))
+			Color(tail_col.r, tail_col.g, tail_col.b, 0.55) if Seasonal.is_active() else tail_col)
 
 
 ## ---------------------------------------------------------------------------
@@ -1519,7 +1528,7 @@ func _draw_prep_body(vp: Vector2) -> void:
 	var tw := (avail - gap * 2.0) / 3.0
 	var ty := y + 10.0
 	var seasonal: bool = Seasonal.is_active()
-	var biome := "FROSTFALL" if seasonal else "FROSTLINE"
+	var biome := Seasonal.biome_short() if seasonal else "FROSTLINE"
 	var biome_sub := "EVENT LOCKED" if seasonal else "RANDOM BIOME"
 	_stat_tile(Rect2(x, ty, tw, 66.0), "BIOME", biome, biome_sub, XMAS_GREEN)
 	_stat_tile(Rect2(x + tw + gap, ty, tw, 66.0), "FIRST BOSS",

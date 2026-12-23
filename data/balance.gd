@@ -225,6 +225,28 @@ const ZOMBIE_TYPES := {
 		"frost_volley": 3, "frost_volley_cooldown": 5.2, "frost_volley_speed": 280.0,
 		"counter": "Ice lanes telegraph; strafe through the volley and close the gap.",
 	},
+	"sanguine_stag": {
+		"name": "Sanguine Stag", "hp": 1950.0, "speed": 60.0, "damage": 24.0, "xp": 260.0,
+		"radius": 56.0, "color": "#c92a2a", "from_wave": 10, "weight": 0.0,
+		"soul_chance": 0.0, "shape": "stag", "behavior": "boss_stag", "is_boss": true,
+		"event": "blood_moon", "summon_type": "runner", "summon_count": 3,
+		"summon_cooldown": 9.0,
+		"lane_cooldown": 6.0, "lane_telegraph": 1.1, "lane_duration": 2.4,
+		"lane_damage": 16.0, "lane_width": 100.0,
+		"counter": "Antler lanes telegraph; sidestep the charge and thin the runners it calls.",
+	},
+	"mire_sovereign": {
+		"name": "Mire Sovereign", "hp": 2350.0, "speed": 46.0, "damage": 26.0, "xp": 300.0,
+		"radius": 60.0, "color": "#9c1f4a", "from_wave": 20, "weight": 0.0,
+		"soul_chance": 0.0, "shape": "sovereign", "behavior": "boss_sovereign", "is_boss": true,
+		"event": "blood_moon", "summon_type": "stalker", "summon_count": 2,
+		"summon_cooldown": 11.0,
+		"ring_cooldown": 6.0, "ring_telegraph": 1.2, "ring_expand": 1.1,
+		"ring_inner": 0.0, "ring_outer": 230.0, "ring_band": 40.0, "ring_damage": 20.0,
+		"volley_cooldown": 4.8, "volley_count": 5, "volley_damage": 12.0,
+		"volley_speed": 300.0, "volley_spread": 0.17,
+		"counter": "Leave the red ring, weave through the blood volley, and break the stalkers it calls.",
+	},
 	"golden": {
 		"name": "Golden Zombie", "hp": 220.0, "speed": 155.0, "damage": 0.0, "xp": 45.0,
 		"radius": 19.0, "color": "#ffd24a", "from_wave": 1, "weight": 0.0,
@@ -331,6 +353,14 @@ const BIOMES := {
 		"hazard": "icefall",
 		"vent_count": 6, "vent_radius": 66.0, "vent_interval": 5.8,
 		"vent_telegraph": 1.05, "vent_active": 0.55, "vent_damage": 16.0,
+	},
+	"crimson_mire": {
+		"name": "Crimson Mire", "weight": 60.0, "event": "blood_moon",
+		"floor": "#140b0d", "border": "#e03131", "accent": "#ff8787",
+		"hazard": "bone_ring", "hazard_count": 4,
+		"ring_interval": 7.0, "ring_telegraph": 1.25, "ring_expand": 0.8,
+		"ring_inner": 70.0, "ring_outer": 320.0, "ring_damage": 16.0,
+		"decor": "bones",
 	},
 	"bone_orchard": {
 		"name": "Bone Orchard", "weight": 40.0, "gate_only": true,
@@ -536,7 +566,7 @@ const SFX_VOLUME_DEFAULT := 0.85
 const SCREEN_SHAKE_DEFAULT := 1.0
 const AUDIO_MIX_RATE := 22050
 
-const GAME_VERSION := "2.1.0"
+const GAME_VERSION := "2.4.0"
 const SAVE_FILE := "user://rng_zombie_survivors_save.json"
 const SAVE_VERSION := 2
 
@@ -630,25 +660,43 @@ func elite_chance(wave: int) -> float:
 		return 0.0
 	return minf(ELITE_MAX_CHANCE, ELITE_BASE_CHANCE + ELITE_PER_WAVE * float(wave - ELITE_START_WAVE))
 
-func boss_type_for_act(act: int, event_active: bool = false) -> String:
+## v2.4 season framework: the second argument may be a season id ("blood_moon")
+## or a bool kept for older callers (true = the live season, or Winterfest when
+## none is live). Only that season's event rows are eligible.
+func _season_id(event_active) -> String:
+	if typeof(event_active) == TYPE_STRING:
+		return String(event_active)
+	if bool(event_active):
+		var sid := Seasonal.active_id()
+		return sid if not sid.is_empty() else Seasonal.WINTERFEST
+	return ""
+
+func boss_type_for_act(act: int, event_active = false) -> String:
 	if act <= 0:
 		return ""
 	if act <= 4:
-		var table: Array = BOSS_ACTS_EVENT if event_active else BOSS_ACTS
+		var table: Array = BOSS_ACTS
+		var sid := _season_id(event_active)
+		if not sid.is_empty():
+			var acts: Array = Seasonal.boss_acts(sid)
+			if acts.size() >= 4:
+				table = acts
 		return String(table[act - 1])
 	return String(BOSS_ENDLESS[(act - 5) % BOSS_ENDLESS.size()])
 
-func boss_type_for_wave(wave: int, event_active: bool = false) -> String:
+func boss_type_for_wave(wave: int, event_active = false) -> String:
 	if wave < BOSS_EVERY_WAVES:
 		return ""
 	return boss_type_for_act(DescentDatabase.act_for_wave(wave), event_active)
 
-func pick_biome(roll: float, event_active: bool = false) -> String:
+func pick_biome(roll: float, event_active = false) -> String:
+	var sid := _season_id(event_active)
 	var total := 0.0
 	for id in BIOMES:
 		if bool(BIOMES[id].get("gate_only", false)):
 			continue
-		if not event_active and String(BIOMES[id].get("event", "")) != "":
+		var ev := String(BIOMES[id].get("event", ""))
+		if not ev.is_empty() and ev != sid:
 			continue
 		total += float(BIOMES[id].get("weight", 0.0))
 	if total <= 0.0:
@@ -658,7 +706,8 @@ func pick_biome(roll: float, event_active: bool = false) -> String:
 	for id in BIOMES:
 		if bool(BIOMES[id].get("gate_only", false)):
 			continue
-		if not event_active and String(BIOMES[id].get("event", "")) != "":
+		var ev := String(BIOMES[id].get("event", ""))
+		if not ev.is_empty() and ev != sid:
 			continue
 		acc += float(BIOMES[id].get("weight", 0.0))
 		if target <= acc:

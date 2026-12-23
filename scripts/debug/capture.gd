@@ -8,6 +8,11 @@ var _speed5 := false
 
 func _ready() -> void:
 	_speed5 = GameState.has_speed5()
+	# Test-only: --biome <id> forces the next run's biome (playtest harnesses).
+	var uargs := OS.get_cmdline_user_args()
+	for i in uargs.size():
+		if String(uargs[i]) == "--biome" and i + 1 < uargs.size():
+			GameState.forced_biome = String(uargs[i + 1])
 	# AI playtest bot: plays a real run through real input. See playtest_bot.gd.
 	if "--playtest" in OS.get_cmdline_user_args():
 		var bot_script: Script = load("res://scripts/debug/playtest_bot.gd")
@@ -56,8 +61,14 @@ func _ready() -> void:
 	if "--eventfest" in OS.get_cmdline_user_args():
 		call_deferred("_eventfest")
 		return
+	if "--eventmoon" in OS.get_cmdline_user_args():
+		call_deferred("_eventmoon")
+		return
 	if "--date" in OS.get_cmdline_user_args():
 		call_deferred("_date")
+		return
+	if "--season" in OS.get_cmdline_user_args():
+		call_deferred("_season")
 		return
 	if "--achievements" in OS.get_cmdline_user_args():
 		call_deferred("_achievements")
@@ -346,27 +357,28 @@ func _eventmenu() -> void:
 		print("EVENT_MENU_FAIL overlay missing")
 		get_tree().quit(1)
 		return
-	print("EVENT_MENU overlay=%s active=%s disabled=%s" % [menu.event_overlay.name, str(Seasonal.is_active()),
-		str(menu.event_overlay._play_btn.disabled)])
+	print("EVENT_MENU overlay=%s active=%s season=%s disabled=%s" % [menu.event_overlay.name, str(Seasonal.is_active()),
+		Seasonal.featured_id(), str(menu.event_overlay._play_btn.disabled)])
+	print("EVENT_MENU_RECORD %s" % menu.event_overlay._record_text(Seasonal.featured_id()))
 	if not Seasonal.is_active():
 		if not menu.event_overlay._play_btn.disabled:
 			print("EVENT_MENU_FAIL off-season button is enabled")
 			get_tree().quit(1)
 			return
-		print("EVENT_MENU_RESULT off-season locked")
+		print("EVENT_MENU_RESULT off-season locked season=%s" % Seasonal.featured_id())
 		get_tree().quit(0)
 		return
 	menu.event_overlay._start_event()
 	await _frames(45)
 	var game := get_tree().current_scene
-	print("EVENT_MENU_RESULT scene=%s biome=%s" % [game.name if game != null else "null",
-		String(GameState.run.get("biome", ""))])
+	print("EVENT_MENU_RESULT scene=%s biome=%s season=%s" % [game.name if game != null else "null",
+		String(GameState.run.get("biome", "")), Seasonal.active_id()])
 	get_tree().quit(0)
 
 func _eventfest() -> void:
 	SaveManager.data.settings["auto_pick"] = false
 	SaveManager.data.settings["screen_shake"] = 0.0
-	GameState.forced_biome = "frostfall"
+	GameState.forced_biome = Seasonal.biome(Seasonal.WINTERFEST)
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
 	await _frames(40)
 	var game := get_tree().current_scene
@@ -374,10 +386,10 @@ func _eventfest() -> void:
 		print("EVENT_FAIL scene did not load")
 		get_tree().quit(1)
 		return
-	print("EVENT_STATE active=%s title=%s biome=%s" % [str(Seasonal.is_active()), Seasonal.event_title(), String(GameState.run.get("biome", ""))])
-	print("EVENT_CARDS %s" % str(UpgradeDatabase.event_ids()))
+	print("EVENT_STATE active=%s season=%s title=%s biome=%s" % [str(Seasonal.is_active()), Seasonal.active_id(), Seasonal.event_title(), String(GameState.run.get("biome", ""))])
+	print("EVENT_CARDS %s" % str(UpgradeDatabase.event_ids(Seasonal.WINTERFEST)))
 	print("EVENT_ROTATION wave10=%s wave20=%s wave30=%s" % [
-		Balance.boss_type_for_wave(10, true), Balance.boss_type_for_wave(20, true), Balance.boss_type_for_wave(30, true)])
+		Balance.boss_type_for_wave(10, Seasonal.WINTERFEST), Balance.boss_type_for_wave(20, Seasonal.WINTERFEST), Balance.boss_type_for_wave(30, Seasonal.WINTERFEST)])
 	game.player.invincible_timer = 999999.0
 	var krampus = game._create_zombie("krampus", false, game.player.global_position + Vector2(180, 0))
 	var frost = game._create_zombie("frost_king", false, game.player.global_position + Vector2(-180, 0))
@@ -390,7 +402,7 @@ func _eventfest() -> void:
 		print("EVENT_FROST hp=%.0f behavior=%s" % [float(frost.hp), String(frost.behavior)])
 		frost.take_damage(999999.0, false, Vector2.LEFT, 0.0, "test")
 	await _frames(20)
-	for id in UpgradeDatabase.event_ids():
+	for id in UpgradeDatabase.event_ids(Seasonal.WINTERFEST):
 		var card := UpgradeDatabase.make_card(String(id), 3)
 		GameState._apply_card(card, false)
 	await _frames(10)
@@ -406,37 +418,203 @@ func _eventfest() -> void:
 		(results.get("event_cards", []) as Array).size(), int(results.get("gifts", 0)), int(results.get("total", 0))])
 	get_tree().quit(0)
 
+## v2.4 --eventmoon: Blood Moon content end to end. Enters Crimson Mire on an
+## October date, meets both bosses and proves their counters fire, collects all
+## six cards, gifts, the Act II track step, the collection reward, the track
+## reward and the badge + title, then ends the run and restores the save.
+func _eventmoon() -> void:
+	Seasonal.set_test_date("2026-10-15")
+	var saved_data: Dictionary = SaveManager.data.duplicate(true)
+	var saved_run: Dictionary = GameState.run.duplicate(true)
+	var saved_stats: Dictionary = GameState.stats.duplicate(true)
+	var saved_upgrades: Dictionary = GameState.run_upgrades.duplicate(true)
+	var saved_banished: Array = GameState.banished.duplicate()
+	var saved_synergies: Array = GameState.active_synergies.duplicate()
+	var saved_seed: int = GameState.run_seed
+	var saved_forced_biome: String = GameState.forced_biome
+	SaveManager.data.settings["auto_pick"] = false
+	SaveManager.data.settings["screen_shake"] = 0.0
+	GameState.forced_biome = Seasonal.biome(Seasonal.active_id())
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	await _frames(40)
+	var game := get_tree().current_scene
+	if game == null or not game.has_method("_create_zombie"):
+		print("EVENT_FAIL scene did not load")
+		get_tree().quit(1)
+		return
+	var fail: Array = []
+	print("EVENT_STATE active=%s season=%s title=%s biome=%s" % [str(Seasonal.is_active()), Seasonal.active_id(), Seasonal.event_title(), String(GameState.run.get("biome", ""))])
+	print("EVENT_CARDS %s" % str(UpgradeDatabase.event_ids(Seasonal.BLOOD_MOON)))
+	print("EVENT_ROTATION wave10=%s wave20=%s wave30=%s" % [
+		Balance.boss_type_for_wave(10, Seasonal.active_id()), Balance.boss_type_for_wave(20, Seasonal.active_id()), Balance.boss_type_for_wave(30, Seasonal.active_id())])
+	if Seasonal.active_id() != Seasonal.BLOOD_MOON:
+		fail.append("not_active")
+	if String(GameState.run.get("biome", "")) != "crimson_mire":
+		fail.append("biome_%s" % String(GameState.run.get("biome", "")))
+	if String(GameState.run.get("event", "")) != Seasonal.BLOOD_MOON:
+		fail.append("run_event_%s" % String(GameState.run.get("event", "")))
+	if Balance.boss_type_for_wave(10, Seasonal.active_id()) != "sanguine_stag" or Balance.boss_type_for_wave(20, Seasonal.active_id()) != "mire_sovereign":
+		fail.append("rotation")
+	if UpgradeDatabase.event_ids(Seasonal.BLOOD_MOON).size() != 6:
+		fail.append("card_count")
+	if String(game.hazards.biome) != "crimson_mire" or game.hazards.hazards.is_empty():
+		fail.append("biome_hazard_missing")
+	game.player.invincible_timer = 999999.0
+	# Sanguine Stag: antler lanes + runner pack call.
+	var stag = game._create_zombie("sanguine_stag", false, game.player.global_position + Vector2(180, 0))
+	await _frames(30)
+	if stag == null or not is_instance_valid(stag) or not stag.alive:
+		fail.append("stag_missing")
+	else:
+		print("EVENT_STAG hp=%.0f behavior=%s" % [float(stag.hp), String(stag.behavior)])
+		stag.set_physics_process(false)
+		var lanes_before: int = game.hazards.lanes.size()
+		var crowd_before: int = game.zombies.size()
+		stag.lane_cooldown = 0.0
+		stag.summon_cooldown = 0.0
+		stag._process_stag(500.0, Vector2.ZERO, 0.016)
+		var stag_lanes: int = game.hazards.lanes.size() - lanes_before
+		var stag_runners := 0
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "runner":
+				stag_runners += 1
+		print("EVENT_STAG_ACT lanes=%d runners=%d" % [stag_lanes, stag_runners])
+		if stag_lanes < 2:
+			fail.append("stag_no_lane")
+		if game.zombies.size() <= crowd_before or stag_runners < 1:
+			fail.append("stag_no_pack")
+		stag.take_damage(999999.0, false, Vector2.RIGHT, 0.0, "test")
+	await _frames(20)
+	# Mire Sovereign: player-centered ring, blood volley, stalker summons, phase 2.
+	var sov = game._create_zombie("mire_sovereign", false, game.player.global_position + Vector2(-180, 0))
+	await _frames(30)
+	if sov == null or not is_instance_valid(sov) or not sov.alive:
+		fail.append("sovereign_missing")
+	else:
+		print("EVENT_SOVEREIGN hp=%.0f behavior=%s" % [float(sov.hp), String(sov.behavior)])
+		sov.set_physics_process(false)
+		var rings_before: int = game.hazards.rings.size()
+		var bullets_before: int = game.bullets.size()
+		var crowd_before2: int = game.zombies.size()
+		sov.ring_cooldown = 0.0
+		sov.volley_cooldown = 0.0
+		sov.summon_cooldown = 0.0
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		var sov_rings: int = game.hazards.rings.size() - rings_before
+		var sov_bullets: int = game.bullets.size() - bullets_before
+		var sov_stalkers := 0
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "stalker":
+				sov_stalkers += 1
+		print("EVENT_SOVEREIGN_ACT rings=%d bullets=%d stalkers=%d phase=%d" % [sov_rings, sov_bullets, sov_stalkers, int(sov.phase)])
+		if sov_rings < 1:
+			fail.append("sovereign_no_ring")
+		if sov_bullets < 5:
+			fail.append("sovereign_no_volley")
+		if game.zombies.size() <= crowd_before2 or sov_stalkers < 1:
+			fail.append("sovereign_no_summon")
+		sov.hp = sov.max_hp * 0.45
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		if int(sov.phase) != 2:
+			fail.append("sovereign_no_phase2")
+		sov.take_damage(999999.0, false, Vector2.LEFT, 0.0, "test")
+	await _frames(20)
+	# Cards, gifts, the Act II track step, collection reward, track reward.
+	for id in UpgradeDatabase.event_ids(Seasonal.BLOOD_MOON):
+		var card := UpgradeDatabase.make_card(String(id), 3)
+		GameState._apply_card(card, false)
+	await _frames(10)
+	GameState.record_event_gift(Seasonal.BLOOD_MOON)
+	GameState.record_event_gift(Seasonal.BLOOD_MOON)
+	GameState.record_event_gift(Seasonal.BLOOD_MOON)
+	GameState.on_wave_cleared(21)
+	var found: Array = GameState.season_cards_found(Seasonal.BLOOD_MOON)
+	var bm: Dictionary = GameState.season_data(Seasonal.BLOOD_MOON)
+	var prog: Dictionary = Seasonal.track_progress(Seasonal.BLOOD_MOON)
+	print("EVENT_RESULT cards=%d bosses=%s claimed=%s gifts=%d track=%d/%d track_claimed=%s badge=%s title=%s" % [
+		found.size(), str(bm.get("bosses", [])), str(bm.get("collection_claimed", false)), int(bm.get("gifts", 0)),
+		int(prog.get("done", 0)), int(prog.get("total", 0)), str(Seasonal.track_claimed(Seasonal.BLOOD_MOON)),
+		str(Seasonal.badge_earned(Seasonal.BLOOD_MOON)), str(Seasonal.title_earned(Seasonal.BLOOD_MOON))])
+	if found.size() != 6:
+		fail.append("cards_%d" % found.size())
+	if not bool(bm.get("collection_claimed", false)):
+		fail.append("collection_not_claimed")
+	if not bool(prog.get("complete", false)) or not Seasonal.track_claimed(Seasonal.BLOOD_MOON):
+		fail.append("track_incomplete_%d_%d" % [int(prog.get("done", 0)), int(prog.get("total", 0))])
+	if not Seasonal.badge_earned(Seasonal.BLOOD_MOON) or not Seasonal.title_earned(Seasonal.BLOOD_MOON):
+		fail.append("badge_or_title_missing")
+	if Seasonal.badge_name(Seasonal.BLOOD_MOON) != "BLOOD MOON" or Seasonal.title_name(Seasonal.BLOOD_MOON) != "Mirewalker":
+		fail.append("badge_title_names")
+	var results: Dictionary = GameState.end_run()
+	print("EVENT_END biome=%s event=%s cards=%d gifts=%d souls=%d" % [
+		String(results.get("biome", "")), String(results.get("event", "")),
+		(results.get("event_cards", []) as Array).size(), int(results.get("gifts", 0)), int(results.get("total", 0))])
+	if String(results.get("event", "")) != Seasonal.BLOOD_MOON:
+		fail.append("results_event")
+	var best: Dictionary = Seasonal.best_run(Seasonal.BLOOD_MOON)
+	if int(best.get("wave", 0)) < 21 or int(best.get("act", 0)) < 1 or int(best.get("souls", 0)) <= 0:
+		fail.append("best_run_%s" % str(best))
+	if not Seasonal.codex_complete(Seasonal.BLOOD_MOON):
+		fail.append("codex_not_complete")
+	if int(Seasonal.block(Seasonal.BLOOD_MOON).get("runs", 0)) < 1:
+		fail.append("runs_not_recorded")
+	# Restore state so the harness leaves the test save as it found it.
+	SaveManager.data = saved_data
+	SaveManager.save_game()
+	GameState.run = saved_run
+	GameState.stats = saved_stats
+	GameState.run_upgrades = saved_upgrades
+	GameState.banished = saved_banished
+	GameState.active_synergies = saved_synergies
+	GameState.run_seed = saved_seed
+	GameState.forced_biome = saved_forced_biome
+	Seasonal.clear_test_overrides()
+	print("EVENT_RESULT fail=%s" % str(fail))
+	print("EVENTMOON_OK" if fail.is_empty() else "EVENTMOON_FAIL")
+	get_tree().quit(0 if fail.is_empty() else 1)
+
 func _codex() -> void:
 	await _frames(2)
 	var fail: Array = []
 	var c = load("res://scripts/ui/codex_overlay.gd").new()
 	add_child(c)
 	await _frames(2)
-	if c._tab_buttons.size() != 6:
-		fail.append("tab_count_%d" % c._tab_buttons.size())
+	var want_tabs := 3 + Seasonal.season_ids().size() + 2
+	if c._tab_buttons.size() != want_tabs:
+		fail.append("tab_count_%d_want_%d" % [c._tab_buttons.size(), want_tabs])
+	for sid in Seasonal.season_ids():
+		var label := Seasonal.codex_tab(String(sid))
+		if not (label in c._tabs):
+			fail.append("missing_tab_%s" % label)
 	c.open(9)
-	if int(c.tab) != 5:
+	if int(c.tab) != want_tabs - 1:
 		fail.append("open_clamp_%d" % int(c.tab))
 	await _frames(2)
-	c.tab = 5
+	c.tab = want_tabs - 1
 	c.queue_redraw()
 	await _frames(3)
 	await _shot("16_codex_descent")
 	var descent_ok: bool = c.has_method("_draw_descent")
-	for i in 7:
+	for i in want_tabs + 1:
 		c._set_tab(i)
 		await _frames(1)
-		if int(c.tab) != mini(i, 5):
+		if int(c.tab) != mini(i, want_tabs - 1):
 			fail.append("tab_%d_landed_%d" % [i, int(c.tab)])
 			break
-	if int(c.tab) != 5:
+	if int(c.tab) != want_tabs - 1:
 		fail.append("tab_clamp_%d" % int(c.tab))
 	if not descent_ok:
 		fail.append("descent_draw_missing")
+	for sid in Seasonal.season_ids():
+		var idx := 3 + Seasonal.season_ids().find(sid)
+		c._set_tab(idx)
+		await _frames(2)
+		if int(c.tab) != idx:
+			fail.append("season_tab_%s_landed_%d" % [String(sid), int(c.tab)])
 	var old_vp: Vector2i = get_viewport().size
 	for size in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(390, 844)]:
 		get_viewport().size = size
-		c.tab = 5
+		c.tab = want_tabs - 1
 		c.queue_redraw()
 		await _frames(3)
 	get_viewport().size = old_vp
@@ -488,6 +666,49 @@ func _migration() -> void:
 	var history: Array = loaded.get("run_history", [])
 	if history.is_empty() or int(history[0].get("act", 0)) != 1:
 		fail.append("history_not_sanitized")
+	# v2.4: a v2.3.1-shaped save keeps its Winterfest progress and old badges,
+	# and gains the new season blocks/keys with defaults (backfill, never rewrite).
+	var v231_path := "user://rng_migration_v231_test.json"
+	var v231 := {
+		"version": 2,
+		"souls": 1234.0,
+		"highest_wave": 41,
+		"achievements": ["event_cards_3", "event_bosses_both", "wave_40"],
+		"event_cards_found": ["xmas_gift", "xmas_spirit", "xmas_candy_cane"],
+		"winterfest": {"runs": 4, "gifts": 7, "bosses": ["krampus", "frost_king"], "collection_claimed": true},
+		"descent": {"deepest_act": 4, "cleared": true, "titles": ["bellbreaker"], "threat_unlocked": 3},
+	}
+	var f2 := FileAccess.open(v231_path, FileAccess.WRITE)
+	if f2 == null:
+		fail.append("v231_could_not_write")
+	else:
+		f2.store_string(JSON.stringify(v231))
+		f2.close()
+		var old_file2 := SaveManager.save_file
+		SaveManager.save_file = v231_path
+		var loaded2: Dictionary = SaveManager._load_or_default()
+		SaveManager.save_file = old_file2
+		var wf2: Dictionary = loaded2.get("winterfest", {})
+		if int(wf2.get("runs", -1)) != 4 or int(wf2.get("gifts", -1)) != 7 \
+				or (wf2.get("bosses", []) as Array) != ["krampus", "frost_king"] \
+				or not bool(wf2.get("collection_claimed", false)):
+			fail.append("v231_winterfest_lost")
+		if bool(wf2.get("entered", true)) or int(wf2.get("best_wave", -1)) != 0 \
+				or int(wf2.get("biome_best_wave", -1)) != 0 or not (wf2.get("track_paid", [1]) as Array).is_empty() \
+				or bool(wf2.get("badge", true)) or bool(wf2.get("title", true)):
+			fail.append("v231_winterfest_backfill")
+		var bm2: Dictionary = loaded2.get("blood_moon", {})
+		if bm2.is_empty() or int(bm2.get("runs", -1)) != 0 or not (bm2.get("cards", [1]) as Array).is_empty() \
+				or bool(bm2.get("badge", true)) or bool(bm2.get("track_claimed", true)) or bool(bm2.get("entered", true)):
+			fail.append("v231_blood_moon_defaults")
+		var ach2: Array = loaded2.get("achievements", [])
+		if not ("event_cards_3" in ach2) or not ("event_bosses_both" in ach2) or not ("wave_40" in ach2):
+			fail.append("v231_badges_lost")
+		if (loaded2.get("event_cards_found", []) as Array).size() != 3:
+			fail.append("v231_event_cards_lost")
+		if absf(float(loaded2.get("souls", 0.0)) - 1234.0) > 0.01:
+			fail.append("v231_souls_lost")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(v231_path))
 	print("MIGRATION_RESULT fail=%s version=%d descent=%s" % [str(fail), int(loaded.get("version", 0)),
 		str(descent.keys())])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -500,8 +721,255 @@ func _migration() -> void:
 
 func _date() -> void:
 	await _frames(2)
-	print("DATE_RESULT active=%s title=%s days_left=%d" % [str(Seasonal.is_active()), Seasonal.event_title(), Seasonal.days_left()])
+	print("DATE_RESULT active=%s season=%s title=%s days_left=%d next=%s" % [str(Seasonal.is_active()),
+		Seasonal.active_id(), Seasonal.event_title(), Seasonal.days_left(), Seasonal.next_id()])
 	get_tree().quit(0)
+
+## v2.4 --season: the season framework matrix in one process. Proves both
+## windows on their boundaries, one season at a time, no event content leaking
+## into normal runs or the other season, Winterfest parity, and that every
+## registered season row carries its tag. Restores the save when done.
+func _season() -> void:
+	await _frames(2)
+	var fail: Array = []
+	var notes: Array = []
+	var saved_data: Dictionary = SaveManager.data.duplicate(true)
+	var saved_run: Dictionary = GameState.run.duplicate(true)
+	var saved_stats: Dictionary = GameState.stats.duplicate(true)
+	var saved_upgrades: Dictionary = GameState.run_upgrades.duplicate(true)
+	var saved_banished: Array = GameState.banished.duplicate()
+	var saved_synergies: Array = GameState.active_synergies.duplicate()
+	var saved_seed: int = GameState.run_seed
+	var saved_forced_biome: String = GameState.forced_biome
+	# 1. Window boundaries: Sep 30 / Oct 1 / Oct 31 / Nov 1 and Nov 30 / Dec 1 / Jan 6 / Jan 7.
+	var matrix := [
+		["2026-09-30", "", "blood_moon"],
+		["2026-10-01", "blood_moon", "winterfest"],
+		["2026-10-31", "blood_moon", "winterfest"],
+		["2026-11-01", "", "winterfest"],
+		["2026-11-30", "", "winterfest"],
+		["2026-12-01", "winterfest", "blood_moon"],
+		["2026-12-15", "winterfest", "blood_moon"],
+		["2027-01-06", "winterfest", "blood_moon"],
+		["2027-01-07", "", "blood_moon"],
+	]
+	for row in matrix:
+		var date := String(row[0])
+		Seasonal.set_test_date(date)
+		var want_active := String(row[1])
+		var want_next := String(row[2])
+		var got_active := Seasonal.active_id()
+		var got_next := Seasonal.next_id()
+		if got_active != want_active:
+			fail.append("date %s active=%s want=%s" % [date, got_active, want_active])
+		if got_next != want_next:
+			fail.append("date %s next=%s want=%s" % [date, got_next, want_next])
+		var want_featured := want_active if not want_active.is_empty() else want_next
+		if Seasonal.featured_id() != want_featured:
+			fail.append("date %s featured=%s want=%s" % [date, Seasonal.featured_id(), want_featured])
+		print("SEASON_DATE date=%s active=%s next=%s title=%s days_left=%d" % [date, got_active, got_next, Seasonal.event_title(), Seasonal.days_left()])
+	# Countdown / year text at the edges.
+	Seasonal.set_test_date("2026-12-15")
+	if Seasonal.event_title() != "WINTERFEST 2026" or Seasonal.days_left() != 23 or Seasonal.countdown_text() != "23 DAYS LEFT" or Seasonal.date_range_text() != "DEC 1 - JAN 6":
+		fail.append("winterfest_parity_text")
+	Seasonal.set_test_date("2027-01-06")
+	if Seasonal.event_title() != "WINTERFEST 2026" or Seasonal.days_left() != 1 or Seasonal.countdown_text() != "1 DAY LEFT":
+		fail.append("winterfest_last_day")
+	Seasonal.set_test_date("2026-10-01")
+	if Seasonal.event_title() != "BLOOD MOON 2026" or Seasonal.days_left() != 31 or Seasonal.countdown_text() != "31 DAYS LEFT" or Seasonal.date_range_text() != "OCT 1 - OCT 31":
+		fail.append("blood_moon_open_text")
+	Seasonal.set_test_date("2026-10-31")
+	if Seasonal.days_left() != 1 or Seasonal.countdown_text() != "1 DAY LEFT":
+		fail.append("blood_moon_last_day")
+	Seasonal.set_test_date("2026-09-30")
+	if Seasonal.countdown_text("blood_moon") != "RETURNS OCTOBER 1" or Seasonal.event_title("blood_moon") != "BLOOD MOON 2026":
+		fail.append("blood_moon_off_text")
+	Seasonal.set_test_date("2026-12-23")
+	if Seasonal.event_title("blood_moon") != "BLOOD MOON 2027":
+		fail.append("blood_moon_next_year_title_%s" % Seasonal.event_title("blood_moon"))
+	# 2. One season at a time across two full years.
+	var d := {"year": 2026, "month": 1, "day": 1, "hour": 0, "minute": 0, "second": 0}
+	var overlap := 0
+	for i in 730:
+		var open := 0
+		for sid in Seasonal.season_ids():
+			if Seasonal.is_window_open(String(sid), d):
+				open += 1
+		if open > 1:
+			overlap += 1
+		d = Time.get_datetime_dict_from_unix_time(Time.get_unix_time_from_datetime_dict(d) + 86400)
+	if overlap > 0:
+		fail.append("windows_overlap_%d" % overlap)
+	# 3. Off-date leak checks: no event biome, boss, card, gate, Daily route or
+	#    briefing entry from any season while no window is open.
+	var event_biomes: Array = []
+	var event_bosses: Array = []
+	var event_cards: Array = []
+	for sid in Seasonal.season_ids():
+		var s := Seasonal.season(String(sid))
+		if not event_biomes.has(String(s.get("biome", ""))):
+			event_biomes.append(String(s.get("biome", "")))
+		for b in s.get("bosses", []):
+			if not event_bosses.has(String(b)):
+				event_bosses.append(String(b))
+		for c in s.get("cards", []):
+			if not event_cards.has(String(c)):
+				event_cards.append(String(c))
+	for off_date in ["2026-09-30", "2026-11-01", "2026-11-30", "2027-01-07", "2026-06-15"]:
+		Seasonal.set_test_date(String(off_date))
+		if Seasonal.is_active():
+			fail.append("off_date_active_%s" % String(off_date))
+		for i in 120:
+			var b := Balance.pick_biome(float(i) / 119.0, Seasonal.active_id())
+			if b in event_biomes:
+				fail.append("off_biome_leak_%s_%s" % [String(off_date), b])
+				break
+		for w in [10, 20, 30, 40, 50, 60]:
+			var boss := Balance.boss_type_for_wave(int(w), Seasonal.active_id())
+			if boss in event_bosses:
+				fail.append("off_boss_leak_%s_w%d_%s" % [String(off_date), int(w), boss])
+		var elig := UpgradeDatabase.eligible_ids([], {})
+		for cid in event_cards:
+			if cid in elig:
+				fail.append("off_card_leak_%s_%s" % [String(off_date), cid])
+		var gates := DescentDatabase.gate_biomes("frostline", Seasonal.active_id())
+		for eb in event_biomes:
+			if eb in gates:
+				fail.append("off_gate_leak_%s_%s" % [String(off_date), eb])
+		for gate in DailyRun.route_for(String(off_date)):
+			if String(gate.get("biome", "")) in event_biomes:
+				fail.append("off_daily_leak_%s_%s" % [String(off_date), String(gate.get("biome", ""))])
+		var briefing := GameState.next_run_briefing()
+		if not String(briefing.get("biome", "")).is_empty() or String(briefing.get("first_boss", "")) != "ALPHA BRUTE":
+			fail.append("off_briefing_leak_%s" % String(off_date))
+		GameState.start_run("", "")
+		if not String(GameState.run.get("event", "")).is_empty():
+			fail.append("off_run_event_%s" % String(off_date))
+		if String(GameState.run.get("biome", "")) in event_biomes:
+			fail.append("off_run_biome_%s" % String(off_date))
+		GameState.run = {}
+	# 4. On-date activation for each season: its biome, bosses, cards and gates
+	#    appear; the other season's do not.
+	for sid in Seasonal.season_ids():
+		var season_id := String(sid)
+		var s := Seasonal.season(season_id)
+		var on_date := "2026-12-15" if season_id == "winterfest" else "2026-10-15"
+		Seasonal.set_test_date(on_date)
+		if Seasonal.active_id() != season_id:
+			fail.append("on_date_active_%s_%s" % [season_id, Seasonal.active_id()])
+		var biome := String(s.get("biome", ""))
+		var content_ready := Balance.BIOMES.has(biome)
+		var seen_biome := false
+		for i in 200:
+			var b := Balance.pick_biome(float(i) / 199.0, Seasonal.active_id())
+			if b == biome:
+				seen_biome = true
+			for other in Seasonal.season_ids():
+				if String(other) != season_id and b == Seasonal.biome(String(other)):
+					fail.append("cross_biome_%s_%s" % [season_id, b])
+		if content_ready and not seen_biome:
+			fail.append("on_biome_never_rolled_%s" % season_id)
+		var bosses: Array = s.get("bosses", [])
+		if content_ready and bosses.size() >= 2:
+			if Balance.boss_type_for_wave(10, Seasonal.active_id()) != String(bosses[0]):
+				fail.append("on_boss10_%s_%s" % [season_id, Balance.boss_type_for_wave(10, Seasonal.active_id())])
+			if Balance.boss_type_for_wave(20, Seasonal.active_id()) != String(bosses[1]):
+				fail.append("on_boss20_%s_%s" % [season_id, Balance.boss_type_for_wave(20, Seasonal.active_id())])
+		if Balance.boss_type_for_wave(30, Seasonal.active_id()) != "bellkeeper" or Balance.boss_type_for_wave(40, Seasonal.active_id()) != "hollow_sun":
+			fail.append("on_shared_finale_%s" % season_id)
+		var elig := UpgradeDatabase.eligible_ids([], {})
+		for cid in s.get("cards", []):
+			if UpgradeDatabase.UPGRADES.has(String(cid)) and not (String(cid) in elig):
+				fail.append("on_card_missing_%s_%s" % [season_id, String(cid)])
+		for other in Seasonal.season_ids():
+			if String(other) == season_id:
+				continue
+			for cid in Seasonal.cards(String(other)):
+				if String(cid) in elig:
+					fail.append("cross_card_%s_%s" % [season_id, String(cid)])
+		var gates := DescentDatabase.gate_biomes("frostline", Seasonal.active_id())
+		if content_ready and not (biome in gates):
+			fail.append("on_gate_missing_%s" % season_id)
+		var briefing := GameState.next_run_briefing()
+		var want_biome := String(Balance.BIOMES.get(biome, {}).get("name", "")).to_upper()
+		if content_ready and String(briefing.get("biome", "")) != want_biome:
+			fail.append("on_briefing_biome_%s_%s" % [season_id, String(briefing.get("biome", ""))])
+		if content_ready and bosses.size() >= 1:
+			var want_boss := String(Balance.ZOMBIE_TYPES.get(String(bosses[0]), {}).get("name", "")).to_upper()
+			if String(briefing.get("first_boss", "")) != want_boss:
+				fail.append("on_briefing_boss_%s_%s" % [season_id, String(briefing.get("first_boss", ""))])
+		GameState.start_run("", "")
+		if String(GameState.run.get("event", "")) != season_id:
+			fail.append("on_run_event_%s_%s" % [season_id, String(GameState.run.get("event", ""))])
+		GameState.run = {}
+	# 5. Winterfest parity on its own date.
+	Seasonal.set_test_date("2026-12-15")
+	if Balance.pick_biome(0.0, "winterfest") != "frostline" or Balance.pick_biome(0.99, "winterfest") != "frostfall":
+		fail.append("winterfest_biome_parity")
+	if Balance.boss_type_for_wave(10, "winterfest") != "krampus" or Balance.boss_type_for_wave(20, "winterfest") != "frost_king":
+		fail.append("winterfest_boss_parity")
+	if UpgradeDatabase.event_ids("winterfest").size() != 6:
+		fail.append("winterfest_card_count_%d" % UpgradeDatabase.event_ids("winterfest").size())
+	if not ("frostfall" in DescentDatabase.gate_biomes("frostline", "winterfest")):
+		fail.append("winterfest_gate_parity")
+	if Balance.boss_type_for_wave(10, true) != "krampus":
+		fail.append("legacy_bool_boss")
+	# 6. Force switches.
+	Seasonal.set_test_date("2026-06-15")
+	Seasonal.set_test_force("off")
+	if Seasonal.is_active():
+		fail.append("force_off_failed")
+	Seasonal.set_test_force("winterfest")
+	if Seasonal.active_id() != "winterfest":
+		fail.append("force_winterfest_failed")
+	Seasonal.set_test_force("blood_moon")
+	if Seasonal.active_id() != "blood_moon":
+		fail.append("force_blood_moon_failed")
+	Seasonal.set_test_force("on")
+	if Seasonal.active_id() != "winterfest":
+		fail.append("force_on_failed")
+	Seasonal.clear_test_overrides()
+	# 7. Registry completeness: every registered row exists and carries its tag.
+	for sid in Seasonal.season_ids():
+		var season_id := String(sid)
+		var s := Seasonal.season(season_id)
+		var missing: Array = []
+		if not Balance.BIOMES.has(String(s.get("biome", ""))):
+			missing.append("biome:%s" % String(s.get("biome", "")))
+		for b in s.get("bosses", []):
+			if not Balance.ZOMBIE_TYPES.has(String(b)):
+				missing.append("boss:%s" % String(b))
+		for c in s.get("cards", []):
+			if not UpgradeDatabase.UPGRADES.has(String(c)):
+				missing.append("card:%s" % String(c))
+		if missing.is_empty():
+			if String(Balance.BIOMES.get(String(s.biome), {}).get("event", "")) != season_id:
+				fail.append("biome_tag_%s" % season_id)
+			for b in s.get("bosses", []):
+				if String(Balance.ZOMBIE_TYPES.get(String(b), {}).get("event", "")) != season_id:
+					fail.append("boss_tag_%s_%s" % [season_id, String(b)])
+			for c in s.get("cards", []):
+				if String(UpgradeDatabase.UPGRADES.get(String(c), {}).get("event", "")) != season_id:
+					fail.append("card_tag_%s_%s" % [season_id, String(c)])
+		else:
+			fail.append("%s missing %s" % [season_id, str(missing)])
+	# Restore state.
+	SaveManager.data = saved_data
+	SaveManager.save_game()
+	GameState.run = saved_run
+	GameState.stats = saved_stats
+	GameState.run_upgrades = saved_upgrades
+	GameState.banished = saved_banished
+	GameState.active_synergies = saved_synergies
+	GameState.run_seed = saved_seed
+	GameState.forced_biome = saved_forced_biome
+	print("SEASON_RESULT fail=%s notes=%s" % [str(fail), str(notes)])
+	if fail.is_empty():
+		print("SEASON_OK")
+		get_tree().quit(0)
+	else:
+		print("SEASON_FAIL")
+		get_tree().quit(1)
 
 func _audio() -> void:
 	var cap := AudioEffectCapture.new()
@@ -602,17 +1070,50 @@ func _profile() -> void:
 		await _frames(3)
 		await _shot("17_profile_scrolled")
 	var badges := AchievementDatabase.count()
-	print("PROFILE_RESULT badges=%d unlocked=%d panel=%s" % [badges, GameState.achievements().size(), str(overlay._panel.size)])
+	var season_rows: int = overlay._season_rows().size()
+	print("PROFILE_RESULT badges=%d unlocked=%d panel=%s season_rows=%d" % [badges, GameState.achievements().size(), str(overlay._panel.size), season_rows])
 	if badges != AchievementDatabase.count() or overlay.back_btn == null or overlay._panel.size.x <= 0.0:
 		print("PROFILE_FAIL")
+		get_tree().quit(1)
+	if season_rows != Seasonal.season_ids().size() * 3:
+		print("PROFILE_FAIL season_rows=%d" % season_rows)
 		get_tree().quit(1)
 	overlay.queue_free()
 	await _frames(2)
 	print("PROFILE_OK")
 	get_tree().quit(0)
 
+## v2.4 slice 0: one release-truth assertion. The in-game display, project
+## settings, README, GAME-GUIDE, site and roadmap must all name the same
+## version, so drift fails a harness instead of shipping.
+func _version_truth_fail() -> String:
+	var v := String(Balance.GAME_VERSION)
+	var proj := String(ProjectSettings.get_setting("application/config/version", ""))
+	if proj != v:
+		return "project.godot version %s != GAME_VERSION %s" % [proj, v]
+	var checks := [
+		["res://README.md", "**Version %s" % v],
+		["res://GAME-GUIDE.txt", "Version %s" % v],
+		["res://site/index.html", "v%s" % v],
+		["res://site/data.js", "(v%s)" % v],
+		["res://ROADMAP.md", "**Current release:** v%s" % v],
+	]
+	for c in checks:
+		var f := FileAccess.open(String(c[0]), FileAccess.READ)
+		if f == null:
+			return "cannot read %s" % String(c[0])
+		var text := f.get_as_text()
+		f.close()
+		if not text.contains(String(c[1])):
+			return "%s does not mention %s" % [String(c[0]), String(c[1])]
+	return ""
+
 func _meta() -> void:
 	var fail := ""
+	var version_fail := _version_truth_fail()
+	print("META_VERSION game=%s project=%s truth=%s" % [String(Balance.GAME_VERSION),
+		String(ProjectSettings.get_setting("application/config/version", "")),
+		"ok" if version_fail.is_empty() else version_fail])
 	var ids := AchievementDatabase.all_ids()
 	print("META_ACHIEVEMENTS count=%d" % ids.size())
 	if ids.size() != AchievementDatabase.count():
@@ -737,6 +1238,8 @@ func _meta() -> void:
 	if not pact_ok:
 		fail = "pact doubled or lost"
 	GameState.set_pact("")
+	if fail.is_empty() and not version_fail.is_empty():
+		fail = "version truth: %s" % version_fail
 	if fail.is_empty():
 		print("META_OK")
 		get_tree().quit(0)
@@ -3176,6 +3679,71 @@ func _boss() -> void:
 	print("HOLLOW_SUN_RESULT name=%s hp=%.0f behavior=%s phases=%s rings=%d bullets=%d" % [
 		String(sun.display_name), float(sun.hp), String(sun.behavior),
 		str(sun_phases), sun_rings, sun_bullets])
+	if sun != null and is_instance_valid(sun):
+		sun.queue_free()
+	await _frames(6)
+	var stag = game._create_zombie("sanguine_stag", false, game.player.global_position + Vector2(180, 60))
+	if stag != null:
+		stag.set_physics_process(false)
+	await _frames(20)
+	await _shot("17_boss_sanguine_stag")
+	var stag_lanes := 0
+	var stag_runners := 0
+	if stag != null:
+		var lanes_before: int = game.hazards.lanes.size()
+		var crowd_before: int = game.zombies.size()
+		stag.lane_cooldown = 0.0
+		stag.summon_cooldown = 0.0
+		stag._process_stag(500.0, Vector2.ZERO, 0.016)
+		stag_lanes = game.hazards.lanes.size() - lanes_before
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "runner":
+				stag_runners += 1
+		if stag_lanes < 2:
+			fail.append("stag_no_lane")
+		if game.zombies.size() <= crowd_before or stag_runners < 1:
+			fail.append("stag_no_pack")
+	print("STAG_RESULT name=%s hp=%.0f behavior=%s lanes=%d runners=%d" % [
+		String(stag.display_name), float(stag.hp), String(stag.behavior), stag_lanes, stag_runners])
+	if stag != null and is_instance_valid(stag):
+		stag.queue_free()
+	await _frames(6)
+	var sov = game._create_zombie("mire_sovereign", false, game.player.global_position + Vector2(-180, 60))
+	if sov != null:
+		sov.set_physics_process(false)
+	await _frames(20)
+	await _shot("18_boss_mire_sovereign")
+	var sov_rings := 0
+	var sov_bullets := 0
+	var sov_stalkers := 0
+	var sov_phase := 1
+	if sov != null:
+		var rings_before: int = game.hazards.rings.size()
+		var bullets_before: int = game.bullets.size()
+		var crowd_before: int = game.zombies.size()
+		sov.ring_cooldown = 0.0
+		sov.volley_cooldown = 0.0
+		sov.summon_cooldown = 0.0
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		sov_rings = game.hazards.rings.size() - rings_before
+		sov_bullets = game.bullets.size() - bullets_before
+		for z in game.zombies:
+			if z != null and is_instance_valid(z) and String(z.type_key) == "stalker":
+				sov_stalkers += 1
+		if sov_rings < 1:
+			fail.append("sovereign_no_ring")
+		if sov_bullets < 5:
+			fail.append("sovereign_no_volley")
+		if game.zombies.size() <= crowd_before or sov_stalkers < 1:
+			fail.append("sovereign_no_summon")
+		sov.hp = sov.max_hp * 0.45
+		sov._process_sovereign(500.0, Vector2.ZERO, 0.016)
+		sov_phase = int(sov.phase)
+		if sov_phase != 2:
+			fail.append("sovereign_no_phase2")
+	print("SOVEREIGN_RESULT name=%s hp=%.0f behavior=%s rings=%d bullets=%d stalkers=%d phase=%d" % [
+		String(sov.display_name), float(sov.hp), String(sov.behavior),
+		sov_rings, sov_bullets, sov_stalkers, sov_phase])
 	print("BOSS_RESULT fail=%s" % str(fail))
 	print("BOSS_OK" if fail.is_empty() else "BOSS_FAIL")
 	get_tree().quit(0 if fail.is_empty() else 1)
