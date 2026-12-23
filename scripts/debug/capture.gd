@@ -611,8 +611,37 @@ func _profile() -> void:
 	print("PROFILE_OK")
 	get_tree().quit(0)
 
+## v2.4 slice 0: one release-truth assertion. The in-game display, project
+## settings, README, GAME-GUIDE, site and roadmap must all name the same
+## version, so drift fails a harness instead of shipping.
+func _version_truth_fail() -> String:
+	var v := String(Balance.GAME_VERSION)
+	var proj := String(ProjectSettings.get_setting("application/config/version", ""))
+	if proj != v:
+		return "project.godot version %s != GAME_VERSION %s" % [proj, v]
+	var checks := [
+		["res://README.md", "**Version %s" % v],
+		["res://GAME-GUIDE.txt", "Version %s" % v],
+		["res://site/index.html", "v%s" % v],
+		["res://site/data.js", "(v%s)" % v],
+		["res://ROADMAP.md", "**Current release:** v%s" % v],
+	]
+	for c in checks:
+		var f := FileAccess.open(String(c[0]), FileAccess.READ)
+		if f == null:
+			return "cannot read %s" % String(c[0])
+		var text := f.get_as_text()
+		f.close()
+		if not text.contains(String(c[1])):
+			return "%s does not mention %s" % [String(c[0]), String(c[1])]
+	return ""
+
 func _meta() -> void:
 	var fail := ""
+	var version_fail := _version_truth_fail()
+	print("META_VERSION game=%s project=%s truth=%s" % [String(Balance.GAME_VERSION),
+		String(ProjectSettings.get_setting("application/config/version", "")),
+		"ok" if version_fail.is_empty() else version_fail])
 	var ids := AchievementDatabase.all_ids()
 	print("META_ACHIEVEMENTS count=%d" % ids.size())
 	if ids.size() != AchievementDatabase.count():
@@ -737,6 +766,8 @@ func _meta() -> void:
 	if not pact_ok:
 		fail = "pact doubled or lost"
 	GameState.set_pact("")
+	if fail.is_empty() and not version_fail.is_empty():
+		fail = "version truth: %s" % version_fail
 	if fail.is_empty():
 		print("META_OK")
 		get_tree().quit(0)

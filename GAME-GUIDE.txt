@@ -1,7 +1,7 @@
 ================================================================================
                         RNG ZOMBIE SURVIVORS
                       THE COMPLETE GAME GUIDE
-                            Version 2.2.0
+                            Version 2.3.1
 ================================================================================
 
 This file explains the whole game in one place: what it is, how a run works,
@@ -61,7 +61,7 @@ rebirth is the account.
 
 Key facts:
 
-    Release         v2.2.0 "Party Co-op"
+    Release         v2.3.1 "Party Co-op"
     Engine          Godot 4.7, GDScript, GL Compatibility renderer
     Targets         Web export (build/web/), desktop builds, touch/mobile layout
     Viewport        1280 x 720 design resolution, canvas-items stretch
@@ -1230,6 +1230,15 @@ TEST FLAGS
              with per-player drafts, partner targeting and revives, run-over
              delivery. Arena doubled to 9200 x 9200. Skill tree screen FPS
              pass (cached geometry/text widths, off-canvas skipping).
+     2.3.0    Party Co-op + Relay. Co-op relay (relay/server.js) for school
+             filters, HTTPS long-poll fallback, local room shortcut, shared
+             speed sync.
+     2.3.1    Guest link fix. Mid-run reconnect grace (20 s) instead of ending
+             the guest's round on a link hiccup: RECONNECTING... strip with
+             countdown, host re-accepts the same guest mid-run, 12 s pausable
+             guest-silence watchdog, poll timeout/cancel retries with channel
+             epochs, idle long-poll while joining, backup-relay switch,
+             lag-aware guest position reconciliation.
      Online   Optional Supabase layer: global TODAY'S DAILY and ALL-TIME DESCENT
              leaderboards, automatic run submission, device-key identity with
              editable name, cloud save backup/restore and the ONLINE LADDER

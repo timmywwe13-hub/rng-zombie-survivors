@@ -1,6 +1,6 @@
 # RNG Zombie Survivors
 
-**Version 2.2.0 - Party Co-op**
+**Version 2.3.1 - Party Co-op**
 
 RNG Zombie Survivors is a fast, top-down survival game built around random upgrade cards, weapon evolutions, permanent Soul upgrades and rebirth. You move, the gun aims and fires itself, and every level-up turns into a choice between three random cards. The run is now a four-Act Descent: clear wave 40 to win, take a Gate route and Contract after each boss, or keep going into Endless. Souls you bank make the next run stronger. The game is fully playable offline; an optional online layer adds a global Daily/Descent ladder, cloud save backup and two-player Party Co-op through Supabase.
 
@@ -36,7 +36,7 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 
 | | |
 | --- | --- |
-| **Release** | v2.2.0 - Party Co-op |
+| **Release** | v2.3.1 - Party Co-op |
 | **Engine** | Godot 4.7, GDScript |
 | **Renderer** | GL Compatibility |
 | **Targets** | Web export (`build/web/`), desktop builds from the same project, touch/mobile layout |
