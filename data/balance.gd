@@ -566,7 +566,7 @@ const SFX_VOLUME_DEFAULT := 0.85
 const SCREEN_SHAKE_DEFAULT := 1.0
 const AUDIO_MIX_RATE := 22050
 
-const GAME_VERSION := "2.4.0"
+const GAME_VERSION := "2.4.1"
 const SAVE_FILE := "user://rng_zombie_survivors_save.json"
 const SAVE_VERSION := 2
 

@@ -3563,7 +3563,18 @@ func _entityids() -> void:
 	var live: Array = []
 	for z in game.zombies:
 		live.append(int(z.net_id))
-	var pass_ok: bool = dupes.is_empty() and low.is_empty() and spawned == 2000 and reused_nodes > 0
+	# Every type in the balance table must have a baked atlas variant, or its
+	# body (and HP bar) silently vanish in gameplay.
+	var variant_types := {}
+	for v in Art.ZOMBIE_VARIANTS:
+		variant_types[String(v.type)] = true
+	var missing_variants: Array = []
+	for key in Balance.ZOMBIE_TYPES:
+		if not variant_types.has(String(key)) or Art.zombie_region(String(key), false).size.x <= 0.0:
+			missing_variants.append(String(key))
+	var pass_ok: bool = dupes.is_empty() and low.is_empty() and spawned == 2000 and reused_nodes > 0 and missing_variants.is_empty()
+	print("ENTITYIDS_VARIANTS types=%d variants=%d missing=%s" % [
+		Balance.ZOMBIE_TYPES.size(), Art.ZOMBIE_VARIANTS.size(), str(missing_variants)])
 	print("ENTITYIDS_RESULT spawned=%d unique=%d reused_nodes=%d dupes=%d low=%d live_now=%d" % [
 		spawned, seen.size(), reused_nodes, dupes.size(), low.size(), live.size()])
 	print("ENTITYIDS_OK" if pass_ok else "ENTITYIDS_FAIL")

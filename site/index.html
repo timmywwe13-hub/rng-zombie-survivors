@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#070a08">
-<title>RNG Zombie Survivors — v2.4.0, Blood Moon seasonal event</title>
-<meta name="description" content="A top-down survival roguelite where every level-up is a gamble. Patch 2.4 is live: Blood Moon brings the Crimson Mire biome, two seasonal bosses and six event cards on a reusable season framework, alongside Winterfest, two-player Party Co-op and the online ladder. Free in your browser.">
-<meta property="og:title" content="RNG Zombie Survivors — v2.4.0, Blood Moon seasonal event">
-<meta property="og:description" content="Patch 2.4 is live: Blood Moon (October 1-31) opens the Crimson Mire with the Sanguine Stag and Mire Sovereign, six event cards and a season track. Winterfest, Party Co-op and the online ladder are still here. Draft wild upgrades and outlast the horde — free in your browser.">
+<title>RNG Zombie Survivors — v2.4.1, Blood Moon seasonal event</title>
+<meta name="description" content="A top-down survival roguelite where every level-up is a gamble. Patch 2.4.1 is live: Blood Moon brings the Crimson Mire biome, two seasonal bosses and six event cards on a reusable season framework, alongside Winterfest, two-player Party Co-op and the online ladder. Free in your browser.">
+<meta property="og:title" content="RNG Zombie Survivors — v2.4.1, Blood Moon seasonal event">
+<meta property="og:description" content="Patch 2.4.1 is live: Blood Moon (October 1-31) opens the Crimson Mire with the Sanguine Stag and Mire Sovereign (both now visible in gameplay), six event cards and a season track. Winterfest, Party Co-op and the online ladder are still here. Draft wild upgrades and outlast the horde — free in your browser.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="media/hero.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -53,7 +53,7 @@
   <div class="garland" id="garland" aria-hidden="true"><svg viewBox="0 0 100 44" preserveAspectRatio="none"><path d="M0 2 Q50 40 100 2" vector-effect="non-scaling-stroke"/></svg></div>
   <div class="hero-in">
     <div class="hero-copy">
-      <p class="badge"><span class="pulse"></span>v2.4.0 · Blood Moon &amp; Winterfest · free in browser</p>
+      <p class="badge"><span class="pulse"></span>v2.4.1 · Blood Moon &amp; Winterfest · free in browser</p>
       <h1>One run.<br><span class="accent-word">Infinite</span><br>rolls.</h1>
       <p class="hero-sub">Move to dodge. The gun aims itself. Every level-up hands you three random cards and dares you to commit — then the horde gets faster, meaner and a lot more numerous. Now bring a friend: Party Co-op puts two survivors in one doubled arena.</p>
       <div class="hero-cta">
@@ -162,19 +162,20 @@
   </div>
 </section>
 
-<!-- ============ PATCH 2.4.0 ============ -->
+<!-- ============ PATCH 2.4.1 ============ -->
 <section class="section patch" id="patch">
   <div class="sec-head">
     <p class="eyebrow gold"><span>03</span> New in this build</p>
-    <h2>Patch <span class="ver-num">2.4.0</span><br>Blood Moon.</h2>
-    <p class="sec-lead">A second seasonal event, built on a reusable season framework instead of a Winterfest fork. Blood Moon runs October 1-31: the Crimson Mire biome, two new bosses, six event cards, blood gifts, a six-step event track and the Mirewalker title. Winterfest, Party Co-op and the online ladder are unchanged.</p>
+    <h2>Patch <span class="ver-num">2.4.1</span><br>Blood Moon.</h2>
+    <p class="sec-lead">A second seasonal event, built on a reusable season framework instead of a Winterfest fork. Blood Moon runs October 1-31: the Crimson Mire biome, two new bosses, six event cards, blood gifts, a six-step event track and the Mirewalker title. Patch 2.4.1 fixes the two Blood Moon bosses so they render in gameplay. Winterfest, Party Co-op and the online ladder are unchanged.</p>
   </div>
 
   <div class="patch-shell">
     <div class="patch-side">
-      <div class="now"><span>Current</span><b>2.4.0</b></div>
+      <div class="now"><span>Current</span><b>2.4.1</b></div>
       <ol class="rail">
-        <li class="on"><b>2.4.0</b><span>Blood Moon — season framework, Crimson Mire, Sanguine Stag &amp; Mire Sovereign, six cards, event track, season records</span></li>
+        <li class="on"><b>2.4.1</b><span>Blood Moon boss fix — Sanguine Stag &amp; Mire Sovereign now render in gameplay</span></li>
+        <li><b>2.4.0</b><span>Blood Moon — season framework, Crimson Mire, Sanguine Stag &amp; Mire Sovereign, six cards, event track, season records</span></li>
         <li><b>2.3.1</b><span>Guest link fix — reconnect mid-run instead of ending the round, smoother guest movement</span></li>
         <li><b>2.3.0</b><span>Party Co-op — two players, one arena, relay for school filters, low-latency link</span></li>
         <li><b>Online</b><span>Online Ladder — global Daily &amp; Descent boards, cloud save, live presence</span></li>
@@ -185,6 +186,13 @@
     </div>
 
     <div class="patch-body">
+      <div class="patch-group">
+        <h4><i class="dot gold"></i>2.4.1 — Blood Moon boss fix</h4>
+        <div class="fixes">
+          <article class="fix"><h5>Sanguine Stag &amp; Mire Sovereign render in gameplay</h5><p>Both Blood Moon bosses were missing from the baked zombie atlas in 2.4.0, so their bodies, HP bars and telegraphs did not draw during a run (the Codex was unaffected). Patch 2.4.1 bakes both types into the atlas with their own silhouettes, and the <code>--entityids</code> harness now fails if any enemy or boss type has no atlas variant.</p></article>
+        </div>
+      </div>
+
       <div class="patch-group">
         <h4><i class="dot gold"></i>2.4.0 — Blood Moon</h4>
         <div class="fixes">
@@ -218,7 +226,7 @@
 
       <div class="patch-foot">
         <span>Blood Moon has no event rule: after the content playtests there was no clear, readable twist that did not duplicate a mechanic or stack a hidden modifier with Contracts/Threat (roadmap revision 19).</span>
-        <a class="btn btn-ghost btn-sm" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.4.0 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
+        <a class="btn btn-ghost btn-sm" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.4.1 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>
       </div>
     </div>
   </div>
@@ -471,7 +479,7 @@
       <h2>The horde isn't<br>going to survive itself.</h2>
       <p>Free in your browser. No install, no account, no launcher. Open it and see how far the roll takes you.</p>
       <div class="final-actions">
-        <a class="btn btn-primary btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.4.0 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a class="btn btn-primary btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">Play on 2.4.1 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
         <a class="btn btn-fest btn-lg" href="https://littleguy22.surge.sh/" target="_blank" rel="noopener">🌙 Roll into Blood Moon</a>
         <a class="mirror" href="https://rng-zombie-survivors.surge.sh/" target="_blank" rel="noopener">mirror build ↗</a>
       </div>

@@ -55,6 +55,8 @@ const ZOMBIE_VARIANTS := [
 	{"type": "hollow_sun", "elite": false},
 	{"type": "krampus", "elite": false},
 	{"type": "frost_king", "elite": false},
+	{"type": "sanguine_stag", "elite": false},
+	{"type": "mire_sovereign", "elite": false},
 ]
 
 # Prop rects inside the prop atlas (positions in final 1x pixels).
