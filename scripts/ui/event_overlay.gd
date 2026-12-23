@@ -142,8 +142,27 @@ func _draw() -> void:
 		Vector2(p.position.x + 286, cta_y), 9, Color(0.55, 0.66, 0.76))
 	UiKit.draw_text_right(self, "Seasonal content is included free in v%s" % Balance.GAME_VERSION,
 		Vector2(p.end.x - 36, cta_y), 8, Color(0.42, 0.52, 0.62))
+	UiKit.draw_text(self, _record_text(season_id),
+		Vector2(p.position.x + 36, p.end.y - 32), 9, accent if Seasonal.badge_earned(season_id) else Color(0.62, 0.72, 0.82))
 	UiKit.draw_text(self, String(overlay.get("footer", "")),
 		Vector2(p.position.x + 36, p.end.y - 12), 8, Color(0.44, 0.55, 0.66))
+
+## v2.4 season records: the player's local history for this season, shown on
+## the hub so the badge, track, best run and Codex completion are visible
+## before entering a run.
+func _record_text(season_id: String) -> String:
+	var prog := Seasonal.track_progress(season_id)
+	var codex := Seasonal.codex_progress(season_id)
+	var best := Seasonal.best_run(season_id)
+	var parts: Array = []
+	if Seasonal.badge_earned(season_id):
+		parts.append("BADGE + TITLE EARNED")
+	else:
+		parts.append("TRACK %d/%d" % [int(prog.get("done", 0)), int(prog.get("total", 0))])
+	if int(best.get("wave", 0)) > 0:
+		parts.append("BEST WAVE %d" % int(best.get("wave", 0)))
+	parts.append("%d/%d CARDS" % [int(codex.get("found", 0)), int(codex.get("total", 0))])
+	return "YOUR RECORD  /  " + "  ·  ".join(parts)
 
 func _draw_column(r: Rect2, kicker: String, title: String, body: String, bullets: Array, accent: Color,
 		icon: String, note: String) -> void:

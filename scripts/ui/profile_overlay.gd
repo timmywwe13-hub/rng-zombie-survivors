@@ -160,6 +160,33 @@ func _discovery_rows() -> Array:
 	])
 	return rows
 
+## v2.4 season records: one row set per season - badge/title + track, best
+## run and Codex completion. Local only; old saves backfill to zero.
+func _season_rows() -> Array:
+	var rows: Array = []
+	for sid in Seasonal.season_ids():
+		var season_id := String(sid)
+		var season := Seasonal.season(season_id)
+		var name := String(season.get("name", season_id)).to_upper()
+		var prog := Seasonal.track_progress(season_id)
+		var record_text := "BADGE + TITLE EARNED" if Seasonal.badge_earned(season_id) else "TRACK %d/%d  ·  BADGE LOCKED" % [int(prog.get("done", 0)), int(prog.get("total", 0))]
+		rows.append(["%s RECORD" % name, record_text])
+		var best := Seasonal.best_run(season_id)
+		var best_text := "NO RUNS YET"
+		if int(best.get("wave", 0)) > 0:
+			best_text = "WAVE %d  ·  ACT %d  ·  %s SOULS" % [int(best.get("wave", 0)), int(best.get("act", 0)), _fmt(int(best.get("souls", 0)))]
+		rows.append(["%s BEST RUN" % name, best_text])
+		var codex := Seasonal.codex_progress(season_id)
+		var codex_text := "%d / %d CARDS" % [int(codex.get("found", 0)), int(codex.get("total", 0))]
+		if bool(codex.get("complete", false)):
+			codex_text += "  ·  COMPLETE"
+		rows.append(["%s CODEX" % name, codex_text])
+	return rows
+
+func _seasons_height(columns: int) -> float:
+	var rows := int(ceil(float(Seasonal.season_ids().size() * 3) / float(maxi(1, columns))))
+	return 24.0 + float(rows) * (21.0 if columns >= 2 else 22.0) + 14.0
+
 func _pact_name() -> String:
 	var id := GameState.selected_pact()
 	if id.is_empty():
@@ -191,8 +218,8 @@ func _badges_height(columns: int) -> float:
 
 func _content_height() -> float:
 	if _compact:
-		return 10.0 + 152.0 + 118.0 + 190.0 + _badges_height(2)
-	return 10.0 + maxf(268.0 + 12.0 + 190.0, 202.0 + _badges_height(4))
+		return 10.0 + 152.0 + 118.0 + 190.0 + _seasons_height(2) + _badges_height(2)
+	return 10.0 + maxf(268.0 + 12.0 + 190.0 + 12.0 + _seasons_height(1), 202.0 + _badges_height(4))
 
 func _draw() -> void:
 	var vp := _vp
@@ -242,6 +269,7 @@ func _draw_compact(body: Rect2) -> void:
 	y = _draw_section("CAREER", _career_rows(), Rect2(body.position.x, y, body.size.x, 152), 2)
 	y = _draw_section("META", _meta_rows(), Rect2(body.position.x, y, body.size.x, 118), 2)
 	y = _draw_section("DISCOVERY", _discovery_rows(), Rect2(body.position.x, y, body.size.x, 190), 2)
+	y = _draw_section("SEASONS", _season_rows(), Rect2(body.position.x, y, body.size.x, _seasons_height(2)), 2)
 	_draw_badges(Rect2(body.position.x, y, body.size.x, _badges_height(2)), 2)
 
 func _draw_wide(body: Rect2) -> void:
@@ -251,6 +279,7 @@ func _draw_wide(body: Rect2) -> void:
 	var right := Rect2(body.position.x + left_w + gap, body.position.y + 10.0, body.size.x - left_w - gap, body.size.y - 10.0)
 	_draw_section("CAREER", _career_rows(), Rect2(left.position.x, left.position.y, left.size.x, 268), 1)
 	_draw_section("META", _meta_rows(), Rect2(left.position.x, left.position.y + 280, left.size.x, 190), 1)
+	_draw_section("SEASONS", _season_rows(), Rect2(left.position.x, left.position.y + 482, left.size.x, _seasons_height(1)), 1)
 	_draw_section("DISCOVERY", _discovery_rows(), Rect2(right.position.x, right.position.y, right.size.x, 190), 2)
 	_draw_badges(Rect2(right.position.x, right.position.y + 202, right.size.x, maxf(_badges_height(4), right.size.y - 202.0)), 4)
 

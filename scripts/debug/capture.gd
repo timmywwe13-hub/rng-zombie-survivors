@@ -359,6 +359,7 @@ func _eventmenu() -> void:
 		return
 	print("EVENT_MENU overlay=%s active=%s season=%s disabled=%s" % [menu.event_overlay.name, str(Seasonal.is_active()),
 		Seasonal.featured_id(), str(menu.event_overlay._play_btn.disabled)])
+	print("EVENT_MENU_RECORD %s" % menu.event_overlay._record_text(Seasonal.featured_id()))
 	if not Seasonal.is_active():
 		if not menu.event_overlay._play_btn.disabled:
 			print("EVENT_MENU_FAIL off-season button is enabled")
@@ -550,6 +551,13 @@ func _eventmoon() -> void:
 		(results.get("event_cards", []) as Array).size(), int(results.get("gifts", 0)), int(results.get("total", 0))])
 	if String(results.get("event", "")) != Seasonal.BLOOD_MOON:
 		fail.append("results_event")
+	var best: Dictionary = Seasonal.best_run(Seasonal.BLOOD_MOON)
+	if int(best.get("wave", 0)) < 21 or int(best.get("act", 0)) < 1 or int(best.get("souls", 0)) <= 0:
+		fail.append("best_run_%s" % str(best))
+	if not Seasonal.codex_complete(Seasonal.BLOOD_MOON):
+		fail.append("codex_not_complete")
+	if int(Seasonal.block(Seasonal.BLOOD_MOON).get("runs", 0)) < 1:
+		fail.append("runs_not_recorded")
 	# Restore state so the harness leaves the test save as it found it.
 	SaveManager.data = saved_data
 	SaveManager.save_game()
@@ -658,6 +666,49 @@ func _migration() -> void:
 	var history: Array = loaded.get("run_history", [])
 	if history.is_empty() or int(history[0].get("act", 0)) != 1:
 		fail.append("history_not_sanitized")
+	# v2.4: a v2.3.1-shaped save keeps its Winterfest progress and old badges,
+	# and gains the new season blocks/keys with defaults (backfill, never rewrite).
+	var v231_path := "user://rng_migration_v231_test.json"
+	var v231 := {
+		"version": 2,
+		"souls": 1234.0,
+		"highest_wave": 41,
+		"achievements": ["event_cards_3", "event_bosses_both", "wave_40"],
+		"event_cards_found": ["xmas_gift", "xmas_spirit", "xmas_candy_cane"],
+		"winterfest": {"runs": 4, "gifts": 7, "bosses": ["krampus", "frost_king"], "collection_claimed": true},
+		"descent": {"deepest_act": 4, "cleared": true, "titles": ["bellbreaker"], "threat_unlocked": 3},
+	}
+	var f2 := FileAccess.open(v231_path, FileAccess.WRITE)
+	if f2 == null:
+		fail.append("v231_could_not_write")
+	else:
+		f2.store_string(JSON.stringify(v231))
+		f2.close()
+		var old_file2 := SaveManager.save_file
+		SaveManager.save_file = v231_path
+		var loaded2: Dictionary = SaveManager._load_or_default()
+		SaveManager.save_file = old_file2
+		var wf2: Dictionary = loaded2.get("winterfest", {})
+		if int(wf2.get("runs", -1)) != 4 or int(wf2.get("gifts", -1)) != 7 \
+				or (wf2.get("bosses", []) as Array) != ["krampus", "frost_king"] \
+				or not bool(wf2.get("collection_claimed", false)):
+			fail.append("v231_winterfest_lost")
+		if bool(wf2.get("entered", true)) or int(wf2.get("best_wave", -1)) != 0 \
+				or int(wf2.get("biome_best_wave", -1)) != 0 or not (wf2.get("track_paid", [1]) as Array).is_empty() \
+				or bool(wf2.get("badge", true)) or bool(wf2.get("title", true)):
+			fail.append("v231_winterfest_backfill")
+		var bm2: Dictionary = loaded2.get("blood_moon", {})
+		if bm2.is_empty() or int(bm2.get("runs", -1)) != 0 or not (bm2.get("cards", [1]) as Array).is_empty() \
+				or bool(bm2.get("badge", true)) or bool(bm2.get("track_claimed", true)) or bool(bm2.get("entered", true)):
+			fail.append("v231_blood_moon_defaults")
+		var ach2: Array = loaded2.get("achievements", [])
+		if not ("event_cards_3" in ach2) or not ("event_bosses_both" in ach2) or not ("wave_40" in ach2):
+			fail.append("v231_badges_lost")
+		if (loaded2.get("event_cards_found", []) as Array).size() != 3:
+			fail.append("v231_event_cards_lost")
+		if absf(float(loaded2.get("souls", 0.0)) - 1234.0) > 0.01:
+			fail.append("v231_souls_lost")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(v231_path))
 	print("MIGRATION_RESULT fail=%s version=%d descent=%s" % [str(fail), int(loaded.get("version", 0)),
 		str(descent.keys())])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -1019,9 +1070,13 @@ func _profile() -> void:
 		await _frames(3)
 		await _shot("17_profile_scrolled")
 	var badges := AchievementDatabase.count()
-	print("PROFILE_RESULT badges=%d unlocked=%d panel=%s" % [badges, GameState.achievements().size(), str(overlay._panel.size)])
+	var season_rows: int = overlay._season_rows().size()
+	print("PROFILE_RESULT badges=%d unlocked=%d panel=%s season_rows=%d" % [badges, GameState.achievements().size(), str(overlay._panel.size), season_rows])
 	if badges != AchievementDatabase.count() or overlay.back_btn == null or overlay._panel.size.x <= 0.0:
 		print("PROFILE_FAIL")
+		get_tree().quit(1)
+	if season_rows != Seasonal.season_ids().size() * 3:
+		print("PROFILE_FAIL season_rows=%d" % season_rows)
 		get_tree().quit(1)
 	overlay.queue_free()
 	await _frames(2)
