@@ -371,8 +371,13 @@ func _eventmenu() -> void:
 	menu.event_overlay._start_event()
 	await _frames(45)
 	var game := get_tree().current_scene
-	print("EVENT_MENU_RESULT scene=%s biome=%s season=%s" % [game.name if game != null else "null",
-		String(GameState.run.get("biome", "")), Seasonal.active_id()])
+	var want_biome := Seasonal.biome(Seasonal.active_id())
+	print("EVENT_MENU_RESULT scene=%s biome=%s season=%s want_biome=%s" % [game.name if game != null else "null",
+		String(GameState.run.get("biome", "")), Seasonal.active_id(), want_biome])
+	if String(GameState.run.get("biome", "")) != want_biome:
+		print("EVENT_MENU_FAIL hub started biome %s, want %s" % [String(GameState.run.get("biome", "")), want_biome])
+		get_tree().quit(1)
+		return
 	get_tree().quit(0)
 
 func _eventfest() -> void:

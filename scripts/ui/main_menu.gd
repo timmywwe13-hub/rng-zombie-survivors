@@ -941,13 +941,14 @@ func _on_play_pressed() -> void:
 	else:
 		_start_run()
 
-func _start_run() -> void:
+func _start_run(keep_forced_biome: bool = false) -> void:
 	_click()
 	# Leaving a co-op room means a solo run: drop the partner link cleanly.
 	if Net.active:
 		Net.leave()
 	GameState.coop_start = {}
-	GameState.forced_biome = ""
+	if not keep_forced_biome:
+		GameState.forced_biome = ""
 	GameState.forced_daily_date = ""
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
 
@@ -1167,8 +1168,10 @@ func _on_event_closed() -> void:
 	_focus_first()
 
 func _on_event_start() -> void:
+	# The hub's ENTER button guarantees the season's biome; _start_run() clears
+	# forced_biome for normal runs, so keep it here.
 	GameState.forced_biome = Seasonal.event_biome_id()
-	_start_run()
+	_start_run(true)
 
 func _open_credits() -> void:
 	if credits_overlay != null or _any_overlay_open():
