@@ -611,6 +611,57 @@ func _codex() -> void:
 		await _frames(2)
 		if int(c.tab) != idx:
 			fail.append("season_tab_%s_landed_%d" % [String(sid), int(c.tab)])
+	# v2.4.2: the bestiary paginates so every counter note fits inside its card,
+	# the evolution flavor wraps inside its card, and the event card value text
+	# wraps above its description.
+	c._set_tab(2)
+	await _frames(2)
+	await _shot("16b_codex_bestiary")
+	var body: Rect2 = c._codex_body()
+	var rows_per_page: int = c._bestiary_rows_per_page(body)
+	var pages: int = c._bestiary_page_count(body)
+	var per_page: int = 4 * rows_per_page
+	var card_h: float = c._bestiary_card_h(body)
+	var card_w: float = (body.size.x - 10.0 * 3.0) / 4.0
+	if pages * per_page < Balance.ZOMBIE_TYPES.size():
+		fail.append("bestiary_pages_%d_%d" % [pages, per_page])
+	if card_h < 104.0:
+		fail.append("bestiary_card_h_%.1f" % card_h)
+	for id in Balance.ZOMBIE_TYPES:
+		var counter := String(Balance.ZOMBIE_TYPES[id].get("counter", ""))
+		var text_h := ThemeDB.fallback_font.get_multiline_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, card_w - 28.0, 8).y
+		if 88.0 + text_h - 9.0 > card_h + 0.5:
+			fail.append("bestiary_counter_overflow_%s_%.1f_%.1f" % [String(id), 88.0 + text_h - 9.0, card_h])
+	c._bestiary_page = 0
+	c._bestiary_turn(1)
+	if pages > 1 and int(c._bestiary_page) != 1:
+		fail.append("bestiary_page_turn_%d" % int(c._bestiary_page))
+	c._bestiary_turn(-1)
+	if int(c._bestiary_page) != 0:
+		fail.append("bestiary_page_back_%d" % int(c._bestiary_page))
+	c._set_tab(1)
+	await _frames(2)
+	var evo_ids: Array = UpgradeDatabase.evolution_ids()
+	var evo_w: float = (body.size.x - 16.0 * float(evo_ids.size() - 1)) / float(maxi(1, evo_ids.size()))
+	var evo_h: float = minf(340.0, body.size.y - 34.0)
+	var evo_k: float = clampf(evo_h / 340.0, 0.62, 1.0)
+	for id in evo_ids:
+		var flavor := String(UpgradeDatabase.get_upgrade(String(id)).get("flavor", ""))
+		var flavor_h := ThemeDB.fallback_font.get_multiline_string_size(flavor, HORIZONTAL_ALIGNMENT_CENTER, evo_w - 24.0, 8).y
+		if flavor_h > 38.0 * evo_k + 0.5:
+			fail.append("evolution_flavor_overflow_%s_%.1f" % [String(id), flavor_h])
+		var effect_h := ThemeDB.fallback_font.get_multiline_string_size(c._evolution_effect_text(String(id)), HORIZONTAL_ALIGNMENT_LEFT, evo_w - 32.0, 8).y
+		if effect_h > 30.0 * evo_k + 0.5:
+			fail.append("evolution_effect_overflow_%s_%.1f" % [String(id), effect_h])
+	for sid in Seasonal.season_ids():
+		var season_id := String(sid)
+		var ev_w: float = (body.size.x - 10.0 * 2.0) / 3.0
+		for id in UpgradeDatabase.event_ids(season_id):
+			var def: Dictionary = UpgradeDatabase.get_upgrade(String(id))
+			var card := UpgradeDatabase.make_card(String(id), maxi(2, int(def.get("min_rarity", 2))))
+			var value_h := ThemeDB.fallback_font.get_multiline_string_size(String(card.get("value_text", "")), HORIZONTAL_ALIGNMENT_LEFT, ev_w - 28.0, 9).y
+			if value_h > 40.5:
+				fail.append("event_value_overflow_%s_%.1f" % [String(id), value_h])
 	var old_vp: Vector2i = get_viewport().size
 	for size in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(390, 844)]:
 		get_viewport().size = size

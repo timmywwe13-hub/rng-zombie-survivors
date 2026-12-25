@@ -370,6 +370,10 @@ static func draw_wrapped(ci: CanvasItem, text: String, pos: Vector2, width: floa
 	ci.draw_multiline_string(ThemeDB.fallback_font, pos, text, HORIZONTAL_ALIGNMENT_LEFT,
 		width, size, -1, color)
 
+static func draw_wrapped_center(ci: CanvasItem, text: String, pos: Vector2, width: float, size: int, color: Color) -> void:
+	ci.draw_multiline_string(ThemeDB.fallback_font, pos, text, HORIZONTAL_ALIGNMENT_CENTER,
+		width, size, -1, color)
+
 # ---------------------------------------------------------------------------
 # ICONS - drawn with primitive shapes only.
 # ---------------------------------------------------------------------------
