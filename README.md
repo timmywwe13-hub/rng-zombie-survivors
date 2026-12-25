@@ -1,6 +1,6 @@
 # RNG Zombie Survivors
 
-**Version 2.4.1 - Blood Moon**
+**Version 2.4.2 - Blood Moon**
 
 RNG Zombie Survivors is a fast, top-down survival game built around random upgrade cards, weapon evolutions, permanent Soul upgrades and rebirth. You move, the gun aims and fires itself, and every level-up turns into a choice between three random cards. The run is now a four-Act Descent: clear wave 40 to win, take a Gate route and Contract after each boss, or keep going into Endless. Souls you bank make the next run stronger. The game is fully playable offline; an optional online layer adds a global Daily/Descent ladder, cloud save backup and two-player Party Co-op through Supabase.
 
@@ -36,7 +36,7 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 
 | | |
 | --- | --- |
-| **Release** | v2.4.1 - Blood Moon |
+| **Release** | v2.4.2 - Blood Moon |
 | **Engine** | Godot 4.7, GDScript |
 | **Renderer** | GL Compatibility |
 | **Targets** | Web export (`build/web/`), desktop builds from the same project, touch/mobile layout |
@@ -809,11 +809,24 @@ Dates are intentionally omitted; each milestone ships when it is readable, stabl
 | **2.0.0** | Living Game (offline) | Save export/import with a checksum and a .bak safety copy; versioned challenge codes; a local Daily archive of past UTC dates and their bests; a LIVING GAME card in the lobby. No account, no server, no network. |
 | **2.1.0** | Deep Constellation | The skill tree grows from 3 branches (72 nodes) to 5 (140 nodes, 1,000+ ranks): Chaos and Descent join Offense, Defense and Utility, each with two keystones. Bulk buy (1x / 5x / Max) and quick branch navigation. The legacy 72 nodes keep their ranks and costs. |
 | **Online** | Online Ladder | Optional Supabase layer: global Today's Daily and All-Time Descent leaderboards, automatic run submission, device-key identity with editable name, cloud save backup/restore, live presence stats and the lobby ONLINE LADDER panel. Local play remains fully offline-capable. |
+| **2.4.2** | Playtest fixes | Censer counter text matches its runtime; forced-rarity drafts (card Boons, Famine's promise, Head Start) no longer leak higher-rarity event cards; Shrieker pack calls no longer borrow the live boss's summon type; the Codex bestiary paginates so every counter note fits inside its card; evolution flavor and event card value text wrap inside their cards; the event hub's ENTER button forces the season's biome again; Winterfest's record line shows its collection state instead of an empty track. |
 | **2.4.1** | Blood Moon boss fix | Sanguine Stag and Mire Sovereign now render in gameplay: both types are baked into the zombie atlas (`Art.ZOMBIE_VARIANTS`), restoring their silhouettes, HP bars and telegraphs. `--entityids` now fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. |
 | **2.4.0** | Blood Moon | Reusable season framework (registry, one active season, leak tests) with Winterfest parity; Blood Moon (Oct 1-31): Crimson Mire biome, Sanguine Stag and Mire Sovereign bosses, six event cards, blood gifts, six-step event track, BLOOD MOON Codex tab, badge + Mirewalker title, local season records and old-save backfill. |
 | **2.3.1** | Guest link fix | Mid-run reconnect grace (20 s) instead of ending the guest's round on a link hiccup: `RECONNECTING...` strip with countdown, host re-accepts the same guest mid-run, 12 s pausable guest-silence watchdog, poll timeout/cancel retries with channel epochs, idle long-poll while joining, backup-relay switch, lag-aware guest position reconciliation. `tests/coop_lag_gate.ps1` (slow/stalling proxy, WebSockets refused). |
 | **2.3.0** | Party Co-op + Relay | Two-player online co-op on the 9200 x 9200 arena, co-op relay (`relay/server.js`) for school filters, HTTPS long-poll fallback, local room shortcut, shared speed sync. |
 | **2.2.0** | Party Co-op | Two-player online co-op over Supabase Realtime rooms: PARTY CO-OP lobby card (host a room, join by 5-character code, ready up, start), host-authoritative snapshots, partner body and party HUD with link latency, shared XP with per-player card drafts, partner targeting/revives, run-over delivery. Arena doubled to 9200 x 9200 for two. Skill tree screen FPS fix (draw-call batching, repaint only on change). |
+
+### v2.4.2 - Playtest fixes
+
+A playtest patch for v2.4.1: one wrong bestiary note, one seasonal draft leak, one boss-summon mix-up, and the Codex/event-hub layout bugs the browser pass found.
+
+- **Censer counter text matches the runtime.** The bestiary said the Censer's smoke "hardens the horde", which was never implemented. It now reads: "Break it at range; its smoke pulses 7 damage in a 240 ring and bursts for 20 on death."
+- **Forced-rarity drafts no longer leak higher-rarity cards.** `UpgradeDatabase.eligible_ids()` takes a `max_rarity`, and `make_offer()`, co-op guest drafts and Head Start pass the forced rarity. A Free Rare Card Boon or Famine's promise can no longer roll an Epic-only event card (Winterfest's Holiday Spirit, Blood Moon's Blessing) during a live season. This was the intermittent `--boons` failure; `--boons` now asserts the leak is impossible for every season and forced tier.
+- **Shrieker pack calls no longer borrow the boss's summon type.** `pack_call` carries the caller's pack type, so a Shrieker alive during the Bellkeeper fight spawns runners/walkers instead of censers (and during the Mire Sovereign, instead of stalkers). `--boss` asserts it.
+- **Bestiary pagination.** With 19 enemies the 4x5 grid shrank cards to about 61 px and the counter note drew behind the next row. The bestiary now pages 3 rows (12 cards) at a time with UP/DOWN (or W/S) and a page indicator, and the compact card layout fits small screens. `--codex` asserts every counter fits inside its card.
+- **Codex text overflow.** Evolution flavor text wraps inside its card instead of overlapping neighbours; event card value text wraps above its description instead of running effects together.
+- **Event hub ENTER forces the season's biome again.** `_start_run()` cleared `forced_biome` right after `_on_event_start()` set it, so ENTER FROSTFALL / ENTER CRIMSON MIRE could start in a random biome. `--eventmenu` now asserts the started run's biome and is part of the quick suite.
+- **Season record line for seasons without a track.** Winterfest's hub and profile rows show the collection state instead of "TRACK 0/0".
 
 ### v2.4.1 - Blood Moon boss fix
 
