@@ -3014,7 +3014,7 @@ func _coop_send_guest_draft_now(title: String, boosted: bool, forced: int) -> vo
 func _coop_make_offer_for(p, boosted: bool, forced_rarity: int) -> Array:
 	var cards: Array = []
 	var used: Array = []
-	var eligible := UpgradeDatabase.eligible_ids(p.banished, _coop_stack_counts(p.upgrades))
+	var eligible := UpgradeDatabase.eligible_ids(p.banished, _coop_stack_counts(p.upgrades), forced_rarity)
 	for i in Balance.CARD_COUNT:
 		var remaining: Array = []
 		for id2 in eligible:

@@ -1896,7 +1896,7 @@ func has_upgrade(id: String) -> bool:
 	return card_stacks(id) > 0
 
 func roll_random_card(rarity: int = -1) -> Dictionary:
-	var eligible := UpgradeDatabase.eligible_ids(banished, _stack_counts())
+	var eligible := UpgradeDatabase.eligible_ids(banished, _stack_counts(), rarity)
 	if eligible.is_empty():
 		return {}
 	var id: String = UpgradeDatabase.pick_weighted(eligible, draft_rng)
@@ -2282,7 +2282,7 @@ func make_offer(boosted: bool = false, forced_rarity: int = -1) -> Array:
 		boosted = true
 	var cards: Array = []
 	var used: Array = []
-	var eligible := UpgradeDatabase.eligible_ids(banished, _stack_counts())
+	var eligible := UpgradeDatabase.eligible_ids(banished, _stack_counts(), forced_rarity)
 	for i in Balance.CARD_COUNT:
 		var remaining: Array = []
 		for id in eligible:

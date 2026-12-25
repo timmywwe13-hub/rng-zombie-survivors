@@ -3354,6 +3354,25 @@ func _boons() -> void:
 		if int(card.get("rarity", -1)) != rare:
 			fail.append("boon_card_rarity_%d" % int(card.get("rarity", -1)))
 			break
+	# v2.4.2: a forced-rarity draft only pays cards that can appear at that
+	# rarity. Event cards carry a min_rarity (Holiday Spirit and Blood Moon
+	# Blessing are Epic-only), so a forced-Rare draft used to roll an Epic card
+	# during a live season and fail this harness at random.
+	for season_id in Seasonal.season_ids():
+		var sid := String(season_id)
+		Seasonal.set_test_date("2026-12-15" if sid == Seasonal.WINTERFEST else "2026-10-15")
+		for forced in [common, 1, rare]:
+			var leak_id := ""
+			for id in UpgradeDatabase.event_ids(sid):
+				if int(UpgradeDatabase.get_upgrade(String(id)).get("min_rarity", 0)) > forced:
+					leak_id = String(id)
+					break
+			if leak_id.is_empty():
+				fail.append("forced_leak_candidate_missing_%s_%d" % [sid, forced])
+				continue
+			for leak in _forced_offer_leaks(forced, leak_id):
+				fail.append("forced_%d_%s_%s" % [forced, sid, String(leak)])
+	Seasonal.clear_test_overrides()
 	# 3) Famine's promise is not spent on a route the player walked past.
 	GameState.start_run("frostline", "")
 	GameState.apply_gate_choice("frostline", "famine", {})
@@ -3420,6 +3439,24 @@ func _pending_boon_report() -> String:
 	if game == null or not game.has_method("_queue_free_cards"):
 		return "-"
 	return str(game._pending_card_boons)
+
+## v2.4.2: ask make_offer() for a forced-rarity draft with every card except
+## `only_id` banished. Returns the ways the offer leaked a card above the
+## forced rarity (empty when the pool correctly skips it).
+func _forced_offer_leaks(forced: int, only_id: String) -> Array:
+	var leaks: Array = []
+	var saved_banished: Array = GameState.banished.duplicate()
+	GameState.banished = []
+	for id in UpgradeDatabase.UPGRADES:
+		if String(id) != only_id:
+			GameState.banished.append(String(id))
+	for c in GameState.make_offer(false, forced):
+		if String(c.get("id", "")) == only_id:
+			leaks.append("leaked_%s" % only_id)
+		elif not bool(c.get("special", false)) and int(c.get("rarity", -1)) != forced:
+			leaks.append("rarity_%s_%d" % [String(c.get("id", "")), int(c.get("rarity", -1))])
+	GameState.banished = saved_banished
+	return leaks
 
 ## v1.9 performance probe: saturate the wave-40 body cap and report frame cost.
 func _bench40() -> void:
