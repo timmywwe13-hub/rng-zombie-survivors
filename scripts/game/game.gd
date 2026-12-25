@@ -2094,11 +2094,11 @@ func _on_shrieker_aura(pos: Vector2, radius: float, haste: float, duration: floa
 	if affected > 0 and randf() < 0.18:
 		fx.ring(pos, Color(0.72, 0.55, 1.0, 0.28), radius, 0.4, 2.0)
 
-func _on_shrieker_pack_call(pos: Vector2, count: int) -> void:
-	# A boss that calls a pack names its pack type in data (Krampus: runners).
-	var pack_type := ""
-	if boss_ref != null and is_instance_valid(boss_ref) and boss_ref.alive:
-		pack_type = String(boss_ref.data.get("summon_type", ""))
+func _on_shrieker_pack_call(pos: Vector2, count: int, pack_type: String = "") -> void:
+	# The caller names its pack type: Krampus and the Sanguine Stag call their
+	# data summon_type, a Shrieker calls its own runner/walker mix. Never read
+	# the live boss's summon_type here - a Shrieker alive during the Bellkeeper
+	# fight would otherwise call censers.
 	for i in count:
 		if zombies.size() >= _alive_cap():
 			break

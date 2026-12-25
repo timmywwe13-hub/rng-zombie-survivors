@@ -3687,6 +3687,29 @@ func _boss() -> void:
 		bell_phase = int(bell.phase)
 		if bell_phase != 2:
 			fail.append("bellkeeper_no_enrage")
+		# v2.4.2: a Shrieker's pack call spawns its own runners/walkers, never
+		# the live boss's summon_type (the Bellkeeper's censers).
+		var shrieker = game._create_zombie("shrieker", false, game.player.global_position + Vector2(140, 140))
+		if shrieker != null:
+			shrieker.set_physics_process(false)
+			var censers_before := 0
+			for z in game.zombies:
+				if z != null and is_instance_valid(z) and String(z.type_key) == "censer":
+					censers_before += 1
+			var crowd_before_pack: int = game.zombies.size()
+			shrieker.scream_cooldown = 0.0
+			shrieker._process_support(400.0, Vector2.ZERO, 0.016)
+			var censers_after := 0
+			for z in game.zombies:
+				if z != null and is_instance_valid(z) and String(z.type_key) == "censer":
+					censers_after += 1
+			var pack_added: int = game.zombies.size() - crowd_before_pack
+			print("SHRIEKER_PACK censers_before=%d censers_after=%d added=%d" % [censers_before, censers_after, pack_added])
+			if censers_after > censers_before:
+				fail.append("shrieker_pack_called_censers")
+			if pack_added < 1:
+				fail.append("shrieker_pack_empty")
+			shrieker.queue_free()
 	print("BELLKEEPER_RESULT name=%s hp=%.0f behavior=%s rings=%d censers=%d phase=%d" % [
 		String(bell.display_name), float(bell.hp), String(bell.behavior),
 		bell_rings, bell_censers, bell_phase])
