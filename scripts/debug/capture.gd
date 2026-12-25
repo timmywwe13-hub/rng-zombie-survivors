@@ -360,6 +360,13 @@ func _eventmenu() -> void:
 	print("EVENT_MENU overlay=%s active=%s season=%s disabled=%s" % [menu.event_overlay.name, str(Seasonal.is_active()),
 		Seasonal.featured_id(), str(menu.event_overlay._play_btn.disabled)])
 	print("EVENT_MENU_RECORD %s" % menu.event_overlay._record_text(Seasonal.featured_id()))
+	var rec_pos: Vector2 = menu.event_overlay._record_pos()
+	var btn_rect := Rect2(menu.event_overlay._play_btn.position, menu.event_overlay._play_btn.size)
+	var rec_rect := Rect2(rec_pos.x, rec_pos.y - 9.0, 320.0, 12.0)
+	if rec_rect.intersects(btn_rect):
+		print("EVENT_MENU_FAIL record line overlaps the ENTER button")
+		get_tree().quit(1)
+		return
 	if not Seasonal.is_active():
 		if not menu.event_overlay._play_btn.disabled:
 			print("EVENT_MENU_FAIL off-season button is enabled")
@@ -563,6 +570,17 @@ func _eventmoon() -> void:
 		fail.append("codex_not_complete")
 	if int(Seasonal.block(Seasonal.BLOOD_MOON).get("runs", 0)) < 1:
 		fail.append("runs_not_recorded")
+	# v2.4.2: the hub record line must not show an empty track for a season
+	# that has none (Winterfest); it falls back to the collection state.
+	var hub = load("res://scripts/ui/event_overlay.gd").new()
+	add_child(hub)
+	await _frames(2)
+	var bm_record: String = hub._record_text(Seasonal.BLOOD_MOON)
+	var wf_record: String = hub._record_text(Seasonal.WINTERFEST)
+	hub.queue_free()
+	print("EVENT_RECORD blood_moon=%s winterfest=%s" % [bm_record, wf_record])
+	if bm_record.contains("TRACK 0/0") or wf_record.contains("TRACK 0/0"):
+		fail.append("record_empty_track")
 	# Restore state so the harness leaves the test save as it found it.
 	SaveManager.data = saved_data
 	SaveManager.save_game()
