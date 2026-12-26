@@ -627,14 +627,7 @@ static func draw_icon(ci: CanvasItem, center: Vector2, r: float, color: Color, i
 		"moon":
 			# v2.4 Blood Moon: a crescent moon with a faint halo.
 			ci.draw_circle(center, r * 1.05, Color(color.r, color.g, color.b, 0.12))
-			var moon_pts := PackedVector2Array()
-			for i in 17:
-				var a := -PI * 0.5 + PI * float(i) / 16.0
-				moon_pts.append(center + Vector2(cos(a), sin(a)) * r)
-			for i in 17:
-				var a := PI * 0.5 - PI * float(i) / 16.0
-				moon_pts.append(center + Vector2(cos(a) * r * 0.72 + r * 0.42, sin(a) * r * 0.86))
-			ci.draw_colored_polygon(moon_pts, color)
+			ci.draw_colored_polygon(moon_polygon(center, r), color)
 		_:
 			ci.draw_circle(center, r * 0.7, color)
 			ci.draw_arc(center, r * 0.9, 0, TAU, 24, color, w * 0.6)
@@ -644,6 +637,34 @@ static func _closed_outline(pts: PackedVector2Array) -> PackedVector2Array:
 	if not out.is_empty():
 		out.append(out[0])
 	return out
+
+## v2.4.3: the crescent as one simple polygon. The outer circle (radius r) and
+## the inner circle (radius 0.8r, offset 0.45r to the right) meet at two
+## points; the outline follows the outer circle's left arc from the bottom
+## intersection to the top one, then the inner circle's left arc back. The
+## v2.4 version took the right halves of both circles, which crossed at the
+## inner circle's rightmost point (x = 1.14r > r), so Godot failed to
+## triangulate it and the icon never drew.
+static func moon_polygon(center: Vector2, r: float) -> PackedVector2Array:
+	var inner_offset := r * 0.45
+	var inner_r := r * 0.8
+	var ix := (inner_offset * inner_offset + r * r - inner_r * inner_r) / (2.0 * inner_offset)
+	var iy := sqrt(maxf(0.0, r * r - ix * ix))
+	var a_out_bot := atan2(iy, ix)
+	var a_out_top := atan2(-iy, ix)
+	var a_in_bot := atan2(iy, ix - inner_offset)
+	var a_in_top := atan2(-iy, ix - inner_offset)
+	var sweep_out := (a_out_top + TAU) - a_out_bot
+	var sweep_in := a_in_top - (a_in_bot - TAU)
+	var pts := PackedVector2Array()
+	var n := 16
+	for i in n + 1:
+		var a := a_out_bot + sweep_out * float(i) / float(n)
+		pts.append(center + Vector2(cos(a), sin(a)) * r)
+	for i in range(1, n):
+		var a := a_in_top - sweep_in * float(i) / float(n)
+		pts.append(center + Vector2(inner_offset + cos(a) * inner_r, sin(a) * inner_r))
+	return pts
 
 static func _star(ci: CanvasItem, center: Vector2, r: float, color: Color, points: int) -> void:
 	var pts := PackedVector2Array()
