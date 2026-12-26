@@ -1,17 +1,17 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 21 (2026-12-25)
-**Current release:** v2.4.2 - Blood Moon
+**Roadmap revision:** 22 (2026-12-26)
+**Current release:** v2.4.3 - Blood Moon
 **Next milestone:** v2.5 - The Arsenal
 **After that:** v2.6 - Mastery & Polish
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 21 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line.
+This is revision 22 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error.
 
-> **Latest check (2026-12-25):** v2.4.1 is merged to `main` at `6b06d33`. The v2.4.2 playtest patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
+> **Latest check (2026-12-26):** v2.4.2 is merged to `main` at `f0dbd36` and live on both game domains and the guide site. The v2.4.3 Blood Moon icon patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (v2.4.2):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.2**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.4.3):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.3**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
 
 ### Revision 18 - v2.4 decisions locked (2026-12-23)
 
@@ -46,6 +46,14 @@ The v2.4.0 build shipped the two Blood Moon bosses invisible in gameplay: `autol
 - **Verification:** `--boss` captures both bosses (`tests/17_boss_sanguine_stag.png`, `tests/18_boss_mire_sovereign.png`); `--smoke`, `--boss`, `--eventmoon`, `--season`, `--entityids`, `--meta`, `--codex`, `--lobby` and the quick suite pass.
 - **Scope:** patch only; no new content, no balance changes, no change to wave pacing, boss rotation or draft pool. The pre-existing Censer data/runtime mismatch is untouched.
 
+### Revision 22 - v2.4.3 Blood Moon icon fix (2026-12-26)
+
+The v2.4.2 deploy verification found the Blood Moon `moon` icon missing from the Blood Moon Blessing card: `UiKit.draw_icon("moon")` built the crescent from the right halves of the outer circle and an offset inner ellipse, whose arc reached x = 1.14r (outside the outer circle). The polygon crossed itself, Godot logged `Invalid polygon data, triangulation failed` and skipped it, leaving only the faint halo.
+
+- **Fix:** `UiKit.moon_polygon()` builds the crescent from the outer circle's left arc and the inner circle's left arc between the two intersection points, a simple polygon with positive area inside the outer radius.
+- **Regression guard:** `--codex` asserts the moon polygon has no self-intersections, a positive area and stays inside the outer radius (`MOON_POLY ... crossings=0`), and captures `tests/16c_codex_bloodmoon.png`; `tests/run_suite.ps1` marks any test whose output contains `triangulation failed` as `POLYGON_ERROR`.
+- **Scope:** patch only; no new content, no balance changes.
+
 ### Revision 21 - v2.4.2 playtest fixes (2026-12-25)
 
 A full playtest of v2.4.1 (quick suite, 31 bot sweeps across seeds/dates/pacts/threats/start waves/biomes, and a browser pass on the live web build) found and fixed:
@@ -60,7 +68,7 @@ A full playtest of v2.4.1 (quick suite, 31 bot sweeps across seeds/dates/pacts/t
 
 ---
 
-## What the game is now (v2.4.2 baseline)
+## What the game is now (v2.4.3 baseline)
 
 | Area | Current state |
 | --- | --- |
