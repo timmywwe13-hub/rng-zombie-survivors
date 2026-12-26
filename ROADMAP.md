@@ -1,17 +1,17 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 22 (2026-12-26)
-**Current release:** v2.4.3 - Blood Moon
+**Roadmap revision:** 23 (2026-12-26)
+**Current release:** v2.4.4 - Blood Moon
 **Next milestone:** v2.5 - The Arsenal
 **After that:** v2.6 - Mastery & Polish
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 22 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error.
+This is revision 22 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error. Revision 23 records the v2.4.4 patch: the RECORDS Descent band cards share one row again, and `--lobby` asserts it.
 
-> **Latest check (2026-12-26):** v2.4.3 is merged to `main` at `a4fc6c2` and live on both game domains and the guide site. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
+> **Latest check (2026-12-26):** v2.4.3 is merged to `main` at `a4fc6c2` and live on both game domains and the guide site. The v2.4.4 RECORDS layout patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (v2.4.3):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.3**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.4.4):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.4**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
 
 ### Revision 18 - v2.4 decisions locked (2026-12-23)
 
@@ -46,6 +46,15 @@ The v2.4.0 build shipped the two Blood Moon bosses invisible in gameplay: `autol
 - **Verification:** `--boss` captures both bosses (`tests/17_boss_sanguine_stag.png`, `tests/18_boss_mire_sovereign.png`); `--smoke`, `--boss`, `--eventmoon`, `--season`, `--entityids`, `--meta`, `--codex`, `--lobby` and the quick suite pass.
 - **Scope:** patch only; no new content, no balance changes, no change to wave pacing, boss rotation or draft pool. The pre-existing Censer data/runtime mismatch is untouched.
 
+### Revision 23 - v2.4.4 RECORDS layout fix (2026-12-26)
+
+A live browser screenshot of the RECORDS pane showed the five Descent band cards (Deepest Act, Descent Clears, Top Threat, Daily Best, Contracts) cascading diagonally down the pane instead of sitting in one row, pushing Recent Runs and Biome Bests off the bottom. `_draw_records_body()` advanced `y` by 58 inside the loop that draws the five cards, so each card stepped down and right by one card width.
+
+- **Fix:** `_records_band_rects(x, avail, y)` computes the five rects on one row; the draw loop reads them and `y` advances once after the loop, so Recent Runs and Biome Bests return to their intended positions. The empty-history path also called `_draw_biome_bests()` at a hard-coded `y = 320`, overlapping the "Finish a run and it lands here." panel; it now starts below the panel (`ry + 54 + 18`).
+- **Regression guard:** `--lobby` asserts the five band rects share the same `y`, do not overlap and stay inside the content column; `tests/01p_2_records.png` is recaptured with the fixed layout.
+- **Verification:** `--lobby`, `--meta` (version truth), `--smoke` and the quick suite pass; a browser pass on the exported build shows the band on one row with Recent Runs and all six Biome Bests visible.
+- **Scope:** patch only; no new content, no balance changes.
+
 ### Revision 22 - v2.4.3 Blood Moon icon fix (2026-12-26)
 
 The v2.4.2 deploy verification found the Blood Moon `moon` icon missing from the Blood Moon Blessing card: `UiKit.draw_icon("moon")` built the crescent from the right halves of the outer circle and an offset inner ellipse, whose arc reached x = 1.14r (outside the outer circle). The polygon crossed itself, Godot logged `Invalid polygon data, triangulation failed` and skipped it, leaving only the faint halo.
@@ -69,7 +78,7 @@ A full playtest of v2.4.1 (quick suite, 31 bot sweeps across seeds/dates/pacts/t
 
 ---
 
-## What the game is now (v2.4.3 baseline)
+## What the game is now (v2.4.4 baseline)
 
 | Area | Current state |
 | --- | --- |

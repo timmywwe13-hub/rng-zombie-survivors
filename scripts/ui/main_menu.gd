@@ -1553,6 +1553,17 @@ func _draw_prep_body(vp: Vector2) -> void:
 	var frac: float = clampf(float(goal.get("value", 0)) / maxf(1.0, float(goal.get("target", 1))), 0.0, 1.0)
 	UiKit.draw_progress(self, Rect2(x + avail - 86.0, ny + 18.0, 86.0, 5), frac, XMAS_GOLD, XMAS_PINE, 3)
 
+## v2.4.4: the five Descent band cards share one row. The draw loop used to
+## advance y inside the loop, so each card stepped down and right into a
+## diagonal staircase and pushed RECENT RUNS and BIOME BESTS off the pane.
+func _records_band_rects(x: float, avail: float, y: float) -> Array:
+	var band_gap := 8.0
+	var band_w := (avail - band_gap * 4.0) / 5.0
+	var out: Array = []
+	for i in 5:
+		out.append(Rect2(x + i * (band_w + band_gap), y, band_w, 48.0))
+	return out
+
 func _draw_records_body(vp: Vector2) -> void:
 	var x := _content_x
 	var avail := _content_w if not _compact else vp.x - 28.0
@@ -1578,8 +1589,7 @@ func _draw_records_body(vp: Vector2) -> void:
 	# history so the newest run is read together with the route that produced it.
 	var descent: Dictionary = SaveManager.data.get("descent", {})
 	var daily: Dictionary = descent.get("daily", {})
-	var band_gap := 8.0
-	var band_w := (avail - band_gap * 4.0) / 5.0
+	var band_rects: Array = _records_band_rects(x, avail, y)
 	var daily_text := "-"
 	if String(daily.get("date", "")) == DailyRun.today() and int(daily.get("attempts", 0)) > 0:
 		daily_text = "CLEAR" if bool(daily.get("best_cleared", false)) else "WAVE %d" % int(daily.get("best_wave", 0))
@@ -1591,11 +1601,11 @@ func _draw_records_body(vp: Vector2) -> void:
 		["CONTRACTS", "%d / %d" % [(descent.get("contracts_seen", []) as Array).size(), DescentDatabase.CONTRACTS.size()], XMAS_RED],
 	]
 	for i in band.size():
-		var br := Rect2(x + i * (band_w + band_gap), y, band_w, 48.0)
+		var br: Rect2 = band_rects[i]
 		UiKit.draw_panel(self, br, Color(0.04, 0.07, 0.09, 0.92), Color(0.50, 0.36, 0.70, 0.20), 8, 1)
 		UiKit.draw_text(self, String(band[i][0]), Vector2(br.position.x + 8, br.position.y + 15), 7, Color(0.52, 0.46, 0.72))
 		UiKit.draw_text(self, String(band[i][1]), Vector2(br.position.x + 8, br.position.y + 35), 11, band[i][2])
-		y += 58.0
+	y += 58.0
 	_section_label("RECENT RUNS", x, y, Color(0.52, 0.63, 0.75))
 	UiKit.draw_text_right(self, "NEWEST FIRST  ·  LAST FIVE", Vector2(x + avail, y), 7, Color(0.34, 0.43, 0.54))
 	var ry := y + 10.0
@@ -1603,7 +1613,7 @@ func _draw_records_body(vp: Vector2) -> void:
 		UiKit.draw_panel(self, Rect2(x, ry, avail, 54.0), Color(1, 1, 1, 0.016), Color(1, 1, 1, 0.05), 9, 1)
 		UiKit.draw_text(self, "Finish a run and it lands here.", Vector2(x + 12, ry + 32.0), 9,
 			Color(0.42, 0.51, 0.62))
-		_draw_biome_bests(x, avail, 320.0)
+		_draw_biome_bests(x, avail, ry + 54.0 + 18.0)
 		return
 	var row_h := 26.0
 	var limit := mini(_history.size(), int(maxf(1.0, (556.0 - ry) / row_h)))
