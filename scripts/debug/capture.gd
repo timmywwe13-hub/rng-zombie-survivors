@@ -1554,6 +1554,22 @@ func _lobby() -> void:
 		fail = "run history not capped at 5"
 	if GameState.run_history()[0].get("wave", 0) != 3:
 		fail = "run history newest-first ordering broken"
+	# v2.4.4: the five Descent band cards must sit on one row inside the content
+	# column. The draw loop used to advance y inside the loop, so the cards
+	# cascaded diagonally and pushed RECENT RUNS / BIOME BESTS off the pane.
+	var band_rects: Array = menu.call("_records_band_rects", float(menu._content_x), float(menu._content_w), 224.0)
+	if band_rects.size() != 5:
+		fail = "records band has %d cards, expected 5" % band_rects.size()
+	else:
+		var band_y := (band_rects[0] as Rect2).position.y
+		for i in band_rects.size():
+			var br: Rect2 = band_rects[i]
+			if not is_equal_approx(br.position.y, band_y):
+				fail = "records band card %d is off its row (y=%.0f vs %.0f)" % [i, br.position.y, band_y]
+			if i > 0 and br.position.x < (band_rects[i - 1] as Rect2).end.x - 0.01:
+				fail = "records band card %d overlaps card %d" % [i, i - 1]
+			if br.end.x > float(menu._content_x) + float(menu._content_w) + 0.5:
+				fail = "records band card %d overflows the content column" % i
 	# A save round-trip must keep the history and the access settings.
 	SaveManager.save_game()
 	var reloaded := SaveManager._load_or_default()

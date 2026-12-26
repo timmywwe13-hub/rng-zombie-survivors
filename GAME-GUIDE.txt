@@ -1,7 +1,7 @@
 ================================================================================
                         RNG ZOMBIE SURVIVORS
                       THE COMPLETE GAME GUIDE
-                            Version 2.4.3
+                            Version 2.4.4
 ================================================================================
 
 This file explains the whole game in one place: what it is, how a run works,
@@ -61,7 +61,7 @@ rebirth is the account.
 
 Key facts:
 
-    Release         v2.4.3 "Blood Moon"
+    Release         v2.4.4 "Blood Moon"
     Engine          Godot 4.7, GDScript, GL Compatibility renderer
     Targets         Web export (build/web/), desktop builds, touch/mobile layout
     Viewport        1280 x 720 design resolution, canvas-items stretch
@@ -1352,6 +1352,11 @@ TEST FLAGS
              showed only its halo; UiKit.moon_polygon() now builds a simple
              crescent, --codex asserts it has no self-intersections, and the
              suite fails on any "triangulation failed" error.
+     2.4.4    Records layout fix. The five Descent band cards on the RECORDS
+             pane (Deepest Act, Descent Clears, Top Threat, Daily Best,
+             Contracts) now share one row instead of cascading diagonally down
+             the pane and pushing Recent Runs and Biome Bests off the bottom;
+             --lobby asserts the band cards share a row and stay in the column.
      Online   Optional Supabase layer: global TODAY'S DAILY and ALL-TIME DESCENT
              leaderboards, automatic run submission, device-key identity with
              editable name, cloud save backup/restore and the ONLINE LADDER
@@ -1370,7 +1375,7 @@ optional Supabase backend adds a global Daily/Descent ladder and cloud save
 backup; it is best-effort and never gates local play. Accounts, matchmaking and
 server-authoritative simulation remain out of scope.
 
-    v2.4  Blood Moon  [SHIPPED as 2.4.0, patched in 2.4.1, 2.4.2 and 2.4.3]
+    v2.4  Blood Moon  [SHIPPED as 2.4.0, patched in 2.4.1, 2.4.2, 2.4.3 and 2.4.4]
           A reusable offline season framework in seasonal.gd, proven by a
           second event: Crimson Mire biome, 2 bosses, 6 cards, Codex tab,
           six-step event track, badge + title and local season records.
