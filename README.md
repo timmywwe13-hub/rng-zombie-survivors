@@ -823,6 +823,7 @@ A one-bug patch for the Blood Moon event card icon, found during the v2.4.2 depl
 
 - **The Blood Moon `moon` icon draws again.** `UiKit.draw_icon("moon")` built the crescent from the right halves of the outer circle and an offset inner ellipse; the inner arc reached x = 1.14r, outside the outer circle, so the polygon crossed itself. Godot logged `Invalid polygon data, triangulation failed` and skipped the shape, leaving the Blood Moon Blessing card with only its faint halo. `UiKit.moon_polygon()` now builds the crescent from the outer circle's left arc and the inner circle's left arc between the two intersection points, a simple polygon.
 - **Regression checks.** `--codex` asserts `UiKit.moon_polygon()` has no self-intersections, a positive area and stays inside the outer radius (`MOON_POLY ... crossings=0`), and captures `tests/16c_codex_bloodmoon.png`; `tests/run_suite.ps1` marks any test that logs `triangulation failed` as `POLYGON_ERROR`.
+- **Verification.** The quick suite passes (39/39), a 31-case bot sweep across seeds, dates, pacts, Threats, start waves and biomes reports `PLAYTEST_OK` on every case, and a browser pass on the exported build shows the crescent on the Blood Moon Blessing card with no `triangulation failed` logs.
 
 ### v2.4.2 - Playtest fixes
 

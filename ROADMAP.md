@@ -52,6 +52,7 @@ The v2.4.2 deploy verification found the Blood Moon `moon` icon missing from the
 
 - **Fix:** `UiKit.moon_polygon()` builds the crescent from the outer circle's left arc and the inner circle's left arc between the two intersection points, a simple polygon with positive area inside the outer radius.
 - **Regression guard:** `--codex` asserts the moon polygon has no self-intersections, a positive area and stays inside the outer radius (`MOON_POLY ... crossings=0`), and captures `tests/16c_codex_bloodmoon.png`; `tests/run_suite.ps1` marks any test whose output contains `triangulation failed` as `POLYGON_ERROR`.
+- **Playtest verification:** the quick suite passes (39/39), a 31-case bot sweep across seeds, dates, pacts, Threats, start waves and biomes reports `PLAYTEST_OK` on every case, and a browser pass on the exported build shows the crescent on the Blood Moon Blessing card with no `triangulation failed` logs.
 - **Scope:** patch only; no new content, no balance changes.
 
 ### Revision 21 - v2.4.2 playtest fixes (2026-12-25)
