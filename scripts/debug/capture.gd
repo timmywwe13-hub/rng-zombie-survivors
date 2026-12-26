@@ -634,6 +634,9 @@ func _codex() -> void:
 		await _frames(2)
 		if int(c.tab) != idx:
 			fail.append("season_tab_%s_landed_%d" % [String(sid), int(c.tab)])
+		if String(sid) == Seasonal.BLOOD_MOON:
+			# v2.4.3: the Blood Moon Blessing card must show its crescent icon.
+			await _shot("16c_codex_bloodmoon")
 	# v2.4.2: the bestiary paginates so every counter note fits inside its card,
 	# the evolution flavor wraps inside its card, and the event card value text
 	# wraps above its description.
@@ -685,6 +688,30 @@ func _codex() -> void:
 			var value_h := ThemeDB.fallback_font.get_multiline_string_size(String(card.get("value_text", "")), HORIZONTAL_ALIGNMENT_LEFT, ev_w - 28.0, 9).y
 			if value_h > 40.5:
 				fail.append("event_value_overflow_%s_%.1f" % [String(id), value_h])
+	# v2.4.3: the Blood Moon moon icon must be a simple polygon. The v2.4
+	# crescent crossed itself (its inner arc reached x = 1.14r, outside the
+	# outer circle), so Godot logged "triangulation failed" and skipped it,
+	# leaving the Blood Moon Blessing card without its icon.
+	var moon_pts: PackedVector2Array = UiKit.moon_polygon(Vector2.ZERO, 20.0)
+	var moon_crossings: Array = _polygon_self_intersections(moon_pts)
+	var moon_area := 0.0
+	for i in moon_pts.size():
+		var p1: Vector2 = moon_pts[i]
+		var p2: Vector2 = moon_pts[(i + 1) % moon_pts.size()]
+		moon_area += p1.x * p2.y - p2.x * p1.y
+	moon_area *= 0.5
+	var moon_rmax := 0.0
+	for p in moon_pts:
+		moon_rmax = maxf(moon_rmax, p.length())
+	print("MOON_POLY points=%d area=%.2f rmax=%.2f crossings=%d" % [moon_pts.size(), moon_area, moon_rmax, moon_crossings.size()])
+	if moon_pts.size() < 8:
+		fail.append("moon_poly_points_%d" % moon_pts.size())
+	if moon_crossings.size() > 0:
+		fail.append("moon_poly_self_intersects_%s" % str(moon_crossings.slice(0, 3)))
+	if absf(moon_area) < 100.0:
+		fail.append("moon_poly_area_%.1f" % moon_area)
+	if moon_rmax > 20.0 * 1.001:
+		fail.append("moon_poly_rmax_%.2f" % moon_rmax)
 	var old_vp: Vector2i = get_viewport().size
 	for size in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(390, 844)]:
 		get_viewport().size = size
@@ -3531,6 +3558,28 @@ func _forced_offer_leaks(forced: int, only_id: String) -> Array:
 			leaks.append("rarity_%s_%d" % [String(c.get("id", "")), int(c.get("rarity", -1))])
 	GameState.banished = saved_banished
 	return leaks
+
+## v2.4.3: true when segments a-b and c-d properly cross (shared endpoints do
+## not count; the caller skips adjacent polygon edges).
+func _segments_cross(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	var d1 := (d - c).cross(a - c)
+	var d2 := (d - c).cross(b - c)
+	var d3 := (b - a).cross(c - a)
+	var d4 := (b - a).cross(d - a)
+	return ((d1 > 0.0 and d2 < 0.0) or (d1 < 0.0 and d2 > 0.0)) and ((d3 > 0.0 and d4 < 0.0) or (d3 < 0.0 and d4 > 0.0))
+
+## v2.4.3: every pair of non-adjacent polygon edges that crosses, as [i, j].
+## A non-empty result means Godot's triangulator can reject the polygon.
+func _polygon_self_intersections(pts: PackedVector2Array) -> Array:
+	var out: Array = []
+	var n := pts.size()
+	for i in n:
+		for j in range(i + 1, n):
+			if (j + 1) % n == i or (i + 1) % n == j:
+				continue
+			if _segments_cross(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]):
+				out.append([i, j])
+	return out
 
 ## v1.9 performance probe: saturate the wave-40 body cap and report frame cost.
 func _bench40() -> void:

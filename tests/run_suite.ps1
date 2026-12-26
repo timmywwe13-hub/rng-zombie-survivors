@@ -141,6 +141,9 @@ try {
     # ($all is a plain string, so -match fills $matches instead of comparing.)
     $verdict = 'OK'
     if ($all -match 'SCRIPT ERROR|Parse Error') { $verdict = 'SCRIPT_ERROR' }
+    # v2.4.3: a draw_colored_polygon() that Godot cannot triangulate logs this
+    # and silently skips the shape (the v2.4 moon icon did). Fail the test.
+    if ($all -match 'triangulation failed') { $verdict = 'POLYGON_ERROR' }
     if ($all -match '(?m)^\w+_FAIL|^SUITE_FAILED|RESULT.*fail=\[(?!\])|PLAYTEST_FAIL') { $verdict = 'FAIL' }
     elseif ($all -match 'Condition ".*" is true') { $verdict = 'ENGINE_ERROR' }
     $mark = @($all.Split([string[]]@("`r`n", "`n"), [System.StringSplitOptions]::None) | Where-Object { $_ -match '_OK|_FAIL|_RESULT|COMBAT_RESULT|WPN_' })
