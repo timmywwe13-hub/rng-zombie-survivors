@@ -25,6 +25,11 @@ var _rule1_y := 96.0
 var _rule2_y := 148.0
 var _body_top := 164.0
 var _compact_hdr := false
+## v2.4.2: the bestiary paginates so every counter note fits inside its card.
+var _bestiary_page := 0
+const BESTIARY_COLS := 4
+const BESTIARY_MIN_CARD_H := 80.0
+const BESTIARY_MAX_CARD_H := 112.0
 
 ## v2.4 season framework: one Codex tab per registered season, between the
 ## Bestiary and the Awards. A third event adds its tab from data alone.
@@ -51,7 +56,6 @@ func _ready() -> void:
 	z_index = 86
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = UiKit.get_theme()
-	set_process_unhandled_input(true)
 	_tabs = _build_tabs()
 	_build()
 	_layout()
@@ -90,7 +94,10 @@ func _refresh_tabs() -> void:
 		b.add_theme_color_override("font_focus_color", Color.WHITE)
 
 func _set_tab(index: int) -> void:
-	tab = clampi(index, 0, _tabs.size() - 1)
+	var next := clampi(index, 0, _tabs.size() - 1)
+	if next != tab:
+		_bestiary_page = 0
+	tab = next
 	AudioManager.play("ui")
 	_refresh_tabs()
 	queue_redraw()
@@ -126,10 +133,13 @@ func _process(delta: float) -> void:
 		_layout()
 	queue_redraw()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not event.pressed or event.echo:
+func _input(event: InputEvent) -> void:
+	# Handled in _input, before focused buttons can consume the arrows for
+	# focus navigation: the Codex is a modal board with its own key map.
+	if not visible or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	match event.keycode:
+	var key := (event as InputEventKey).keycode
+	match key:
 		KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_close()
@@ -139,11 +149,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_RIGHT, KEY_D:
 			_set_tab(tab + 1)
 			get_viewport().set_input_as_handled()
+		KEY_UP, KEY_W:
+			if tab == 2:
+				_bestiary_turn(-1)
+				get_viewport().set_input_as_handled()
+		KEY_DOWN, KEY_S:
+			if tab == 2:
+				_bestiary_turn(1)
+				get_viewport().set_input_as_handled()
 		KEY_TAB:
 			_set_tab((tab + 1) % _tabs.size())
 			get_viewport().set_input_as_handled()
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8:
-			_set_tab(event.keycode - KEY_1)
+			_set_tab(key - KEY_1)
 			get_viewport().set_input_as_handled()
 
 func _close() -> void:
@@ -211,7 +229,14 @@ func _draw() -> void:
 	UiKit.draw_text(self, " ".join(footer_parts),
 		Vector2(p.position.x + 34, fy), 8, Color(0.58, 0.68, 0.78))
 	if Mobile == null or not Mobile.touch_ui:
-		UiKit.draw_text_right(self, "LEFT / RIGHT  SWITCH     ESC  CLOSE", Vector2(p.end.x - 34, fy), 9, Color(0.38, 0.48, 0.58))
+		var hint := "LEFT / RIGHT  SWITCH     ESC  CLOSE"
+		if tab == 2 and _bestiary_page_count(_codex_body()) > 1:
+			hint = "LEFT / RIGHT  SWITCH     UP / DOWN  PAGE     ESC  CLOSE"
+		UiKit.draw_text_right(self, hint, Vector2(p.end.x - 34, fy), 9, Color(0.38, 0.48, 0.58))
+
+func _codex_body() -> Rect2:
+	var p := _panel
+	return Rect2(p.position.x + 32.0, p.position.y + _body_top, p.size.x - 64.0, p.size.y - _body_top - 62.0)
 
 func _draw_awards(area: Rect2) -> void:
 	var ids: Array = AchievementDatabase.all_ids()
@@ -344,26 +369,58 @@ func _hazard_short(b: Dictionary) -> String:
 		"spore_pod": return "Spore pods"
 		_: return String(b.get("hazard", "Ambient")).replace("_", " ").capitalize()
 
+func _bestiary_rows_per_page(area: Rect2) -> int:
+	var gap := 10.0
+	return maxi(1, int((area.size.y - 28.0 + gap) / (BESTIARY_MIN_CARD_H + gap)))
+
+func _bestiary_page_count(area: Rect2) -> int:
+	var per_page := BESTIARY_COLS * _bestiary_rows_per_page(area)
+	return maxi(1, int(ceil(float(Balance.ZOMBIE_TYPES.size()) / float(per_page))))
+
+func _bestiary_card_h(area: Rect2) -> float:
+	var gap := 10.0
+	var rows := _bestiary_rows_per_page(area)
+	return minf(BESTIARY_MAX_CARD_H, (area.size.y - 28.0 - gap * float(rows - 1)) / float(rows))
+
+func _bestiary_turn(step: int) -> void:
+	var pages := _bestiary_page_count(_codex_body())
+	var next := clampi(_bestiary_page + step, 0, pages - 1)
+	if next == _bestiary_page:
+		return
+	_bestiary_page = next
+	AudioManager.play("ui")
+	queue_redraw()
+
 func _draw_bestiary(area: Rect2) -> void:
 	var ids: Array = Balance.ZOMBIE_TYPES.keys()
-	var cols := 4
 	var gap := 10.0
-	var rows := int(ceil(float(ids.size()) / float(cols)))
-	var card_w := (area.size.x - gap * float(cols - 1)) / float(cols)
-	var card_h := minf(112.0, (area.size.y - 28.0 - gap * float(rows - 1)) / float(maxi(1, rows)))
+	var rows_per_page := _bestiary_rows_per_page(area)
+	var per_page := BESTIARY_COLS * rows_per_page
+	var pages := _bestiary_page_count(area)
+	_bestiary_page = clampi(_bestiary_page, 0, pages - 1)
+	var card_w := (area.size.x - gap * float(BESTIARY_COLS - 1)) / float(BESTIARY_COLS)
+	var card_h := _bestiary_card_h(area)
 	var found := 0
 	for id in ids:
 		if GameState.enemy_discovered(String(id)):
 			found += 1
 	UiKit.draw_text(self, "FIELD NOTES  /  %d OF %d RECORDED" % [found, ids.size()],
 		Vector2(area.position.x, area.position.y + 2), 9, Color(0.62, 0.52, 0.82))
-	UiKit.draw_text_right(self, "Meet an enemy once to record how it fights and how to counter it.",
-		Vector2(area.end.x, area.position.y + 2), 9, Color(0.4, 0.5, 0.6))
-	for i in ids.size():
+	if pages > 1:
+		UiKit.draw_text_right(self, "PAGE %d / %d  ·  UP / DOWN  PAGE" % [_bestiary_page + 1, pages],
+			Vector2(area.end.x, area.position.y + 2), 9, Color(0.62, 0.52, 0.82))
+	else:
+		UiKit.draw_text_right(self, "Meet an enemy once to record how it fights and how to counter it.",
+			Vector2(area.end.x, area.position.y + 2), 9, Color(0.4, 0.5, 0.6))
+	var start := _bestiary_page * per_page
+	for slot in per_page:
+		var i := start + slot
+		if i >= ids.size():
+			break
 		var id := String(ids[i])
 		var def: Dictionary = Balance.ZOMBIE_TYPES[id]
-		var col := i % cols
-		var row := int(i / cols)
+		var col := slot % BESTIARY_COLS
+		var row := int(slot / BESTIARY_COLS)
 		var r := Rect2(
 			area.position.x + col * (card_w + gap),
 			area.position.y + 18.0 + row * (card_h + gap),
@@ -377,18 +434,24 @@ func _draw_enemy_card(id: String, def: Dictionary, r: Rect2, unlocked: bool) -> 
 		border, 10, 1)
 	draw_rect(Rect2(r.position.x + 1, r.position.y + 1, 3, r.size.y - 2),
 		Color(accent.r, accent.g, accent.b, 0.8 if unlocked else 0.22))
-	var icon := Vector2(r.position.x + 32.0, r.position.y + 38.0)
+	# Short cards (phone landscape) squeeze the icon and the text rhythm so the
+	# counter note stays inside the card instead of spilling into the next row.
+	var compact := r.size.y < 104.0
+	var icon := Vector2(r.position.x + (24.0 if compact else 32.0), r.position.y + (28.0 if compact else 38.0))
+	var icon_r := 15.0 if compact else 21.0
 	if unlocked:
-		draw_circle(icon, 21.0, Color(accent.r, accent.g, accent.b, 0.10))
-		draw_set_transform(icon, 0.0, Vector2(0.58, 0.58))
+		draw_circle(icon, icon_r, Color(accent.r, accent.g, accent.b, 0.10))
+		var icon_scale := 0.42 if compact else 0.58
+		draw_set_transform(icon, 0.0, Vector2(icon_scale, icon_scale))
 		EntityArt.zombie_shape(self, String(def.get("shape", "walker")), 24.0, accent)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	else:
-		draw_circle(icon, 18.0, Color(1, 1, 1, 0.045))
-		draw_arc(icon, 18.0, 0.0, TAU, 22, Color(1, 1, 1, 0.12), 1.5)
-		UiKit.draw_text_center(self, "?", icon + Vector2(0, 1), 15, Color(0.42, 0.5, 0.58))
+		draw_circle(icon, icon_r - 3.0, Color(1, 1, 1, 0.045))
+		draw_arc(icon, icon_r - 3.0, 0.0, TAU, 22, Color(1, 1, 1, 0.12), 1.5)
+		UiKit.draw_text_center(self, "?", icon + Vector2(0, 1), 12 if compact else 15, Color(0.42, 0.5, 0.58))
+	var text_x := r.position.x + (44.0 if compact else 58.0)
 	var title := String(def.get("name", id)).to_upper() if unlocked else "???"
-	UiKit.draw_text(self, title, Vector2(r.position.x + 58.0, r.position.y + 27.0), 13,
+	UiKit.draw_text(self, title, Vector2(text_x, r.position.y + (21.0 if compact else 27.0)), 11 if compact else 13,
 		Color("#e6edf6") if unlocked else Color(0.58, 0.65, 0.72))
 	var role := "MELEE"
 	if bool(def.get("is_boss", false)):
@@ -406,29 +469,32 @@ func _draw_enemy_card(id: String, def: Dictionary, r: Rect2, unlocked: bool) -> 
 			"exploder":
 				role = "EXPLODER"
 	UiKit.draw_text_right(self, role,
-		Vector2(r.end.x - 12.0, r.position.y + 24.0), 8,
+		Vector2(r.end.x - 12.0, r.position.y + (20.0 if compact else 24.0)), 7 if compact else 8,
 		Color(accent.r, accent.g, accent.b, 0.85) if unlocked else Color(0.38, 0.45, 0.52))
 	if not unlocked:
-		UiKit.draw_text(self, "UNRECORDED", Vector2(r.position.x + 58.0, r.position.y + 43.0), 8,
-			Color(0.4, 0.47, 0.55))
-		UiKit.draw_text(self, "Encounter it to unlock its field notes.",
-			Vector2(r.position.x + 58.0, r.position.y + 62.0), 8, Color(0.34, 0.41, 0.49))
+		if compact:
+			UiKit.draw_text(self, "UNRECORDED", Vector2(text_x, r.position.y + 36.0), 7,
+				Color(0.4, 0.47, 0.55))
+			UiKit.draw_text(self, "Encounter it to unlock its field notes.",
+				Vector2(r.position.x + 10.0, r.position.y + 56.0), 8, Color(0.34, 0.41, 0.49),
+				HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0)
+		else:
+			UiKit.draw_text(self, "UNRECORDED", Vector2(text_x, r.position.y + 43.0), 8,
+				Color(0.4, 0.47, 0.55))
+			UiKit.draw_text(self, "Encounter it to unlock its field notes.",
+				Vector2(text_x, r.position.y + 62.0), 8, Color(0.34, 0.41, 0.49))
 		return
 	UiKit.draw_text(self, "HP %d   SPD %d   DMG %d" % [
 		int(round(float(def.get("hp", 0.0)))), int(round(float(def.get("speed", 0.0)))),
 		int(round(float(def.get("damage", 0.0))))],
-		Vector2(r.position.x + 58.0, r.position.y + 44.0), 8, Color(0.52, 0.62, 0.70))
-	# Short cards (phone landscape) cannot take a wrapped counter note, so it
-	# degrades to one clipped line instead of spilling out of the card.
-	var compact := r.size.y < 104.0
-	var counter_y := r.position.y + (66.0 if compact else 72.0)
-	UiKit.draw_text(self, "COUNTER", Vector2(r.position.x + 14.0, counter_y), 8,
-		Color(0.72, 0.60, 0.38))
+		Vector2(text_x, r.position.y + (36.0 if compact else 44.0)), 7 if compact else 8, Color(0.52, 0.62, 0.70))
 	if compact:
 		UiKit.draw_text(self, String(def.get("counter", "No counter recorded.")),
-			Vector2(r.position.x + 14.0, counter_y + 14.0), 8, Color(0.66, 0.74, 0.82),
-			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28.0)
+			Vector2(r.position.x + 10.0, r.position.y + 56.0), 8, Color(0.66, 0.74, 0.82),
+			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20.0)
 	else:
+		UiKit.draw_text(self, "COUNTER", Vector2(r.position.x + 14.0, r.position.y + 72.0), 8,
+			Color(0.72, 0.60, 0.38))
 		UiKit.draw_wrapped(self, String(def.get("counter", "No counter recorded.")),
 			Vector2(r.position.x + 14.0, r.position.y + 88.0), r.size.x - 28.0, 8,
 			Color(0.66, 0.74, 0.82))
@@ -470,9 +536,9 @@ func _draw_event(area: Rect2, season_id: String) -> void:
 			Vector2(r.end.x - 12.0, r.position.y + 24.0), 8,
 			Color(accent.r, accent.g, accent.b, 0.9) if got else Color(0.52, 0.62, 0.70))
 		var card := UpgradeDatabase.make_card(id, maxi(2, int(def.get("min_rarity", 2))))
-		UiKit.draw_text(self, String(card.get("value_text", "")), Vector2(r.position.x + 14.0, r.position.y + 54.0), 9,
-			Color(accent.r, accent.g, accent.b, 0.95))
-		UiKit.draw_wrapped(self, String(def.get("desc", "")), Vector2(r.position.x + 14.0, r.position.y + 70.0),
+		UiKit.draw_wrapped(self, String(card.get("value_text", "")), Vector2(r.position.x + 14.0, r.position.y + 54.0),
+			r.size.x - 28.0, 9, Color(accent.r, accent.g, accent.b, 0.95))
+		UiKit.draw_wrapped(self, String(def.get("desc", "")), Vector2(r.position.x + 14.0, r.position.y + 92.0),
 			r.size.x - 28.0, 8, Color(0.70, 0.77, 0.84))
 		UiKit.draw_text(self, String(def.get("flavor", "")), Vector2(r.position.x + 14.0, r.end.y - 12.0), 8,
 			Color(0.55, 0.62, 0.70))
@@ -573,10 +639,11 @@ func _draw_evolution_card(id: String, def: Dictionary, r: Rect2, unlocked: bool)
 	draw_arc(ic, 31.0 * k, 0, TAU, 34, Color(accent.r, accent.g, accent.b, 0.34), 1.2, true)
 	UiKit.draw_icon(self, ic, 19.0 * k, Color(String(def.get("color", "#ffb86b"))), String(def.get("icon", "damage")))
 	UiKit.draw_text_center(self, String(def.get("name", id)).to_upper(), Vector2(ic.x, r.position.y + 132.0 * k), 17, Color("#ffe1b8") if unlocked else Color(0.72, 0.79, 0.85))
-	UiKit.draw_text_center(self, String(def.get("flavor", "")), Vector2(ic.x, r.position.y + 154.0 * k), 9, Color(0.48, 0.56, 0.64))
+	UiKit.draw_wrapped_center(self, String(def.get("flavor", "")), Vector2(r.position.x + 12.0, r.position.y + 154.0 * k),
+		r.size.x - 24.0, 8, Color(0.48, 0.56, 0.64))
 	# Requirement rows. Current stack count makes this useful during a run.
 	var requires: Dictionary = def.get("requires", {})
-	var ry := r.position.y + 184.0 * k
+	var ry := r.position.y + 192.0 * k
 	UiKit.draw_text(self, "PATH", Vector2(r.position.x + 16, ry), 8, Color(0.48, 0.58, 0.66))
 	ry += 16.0
 	for rid in requires:
@@ -592,9 +659,9 @@ func _draw_evolution_card(id: String, def: Dictionary, r: Rect2, unlocked: bool)
 			clampf(float(have) / float(maxi(1, need)), 0.0, 1.0), accent if have >= need else Color(0.26, 0.34, 0.4), Color(0.02, 0.03, 0.04), 2)
 		ry += 24.0 * k
 	UiKit.draw_text(self, "EFFECT", Vector2(r.position.x + 16, r.position.y + 282.0 * k), 8, Color(0.48, 0.58, 0.66))
-	UiKit.draw_text(self, _evolution_effect_text(id), Vector2(r.position.x + 16, r.position.y + 300.0 * k), 9,
-		Color(0.76, 0.84, 0.9) if unlocked else Color(0.56, 0.64, 0.72), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 32.0)
-	UiKit.draw_text(self, "Card appears once both ranks are met.", Vector2(r.position.x + 16, r.position.y + 318.0 * k), 8, Color(0.38, 0.46, 0.54))
+	UiKit.draw_wrapped(self, _evolution_effect_text(id), Vector2(r.position.x + 16, r.position.y + 300.0 * k),
+		r.size.x - 32.0, 8, Color(0.76, 0.84, 0.9) if unlocked else Color(0.56, 0.64, 0.72))
+	UiKit.draw_text(self, "Card appears once both ranks are met.", Vector2(r.position.x + 16, r.position.y + 330.0 * k), 8, Color(0.38, 0.46, 0.54))
 
 func _stack_count(id: String) -> int:
 	if GameState.run_upgrades.is_empty():

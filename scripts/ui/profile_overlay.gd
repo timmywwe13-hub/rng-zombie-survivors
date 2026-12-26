@@ -169,7 +169,13 @@ func _season_rows() -> Array:
 		var season := Seasonal.season(season_id)
 		var name := String(season.get("name", season_id)).to_upper()
 		var prog := Seasonal.track_progress(season_id)
-		var record_text := "BADGE + TITLE EARNED" if Seasonal.badge_earned(season_id) else "TRACK %d/%d  ·  BADGE LOCKED" % [int(prog.get("done", 0)), int(prog.get("total", 0))]
+		var record_text := ""
+		if Seasonal.badge_earned(season_id):
+			record_text = "BADGE + TITLE EARNED"
+		elif int(prog.get("total", 0)) > 0:
+			record_text = "TRACK %d/%d  ·  BADGE LOCKED" % [int(prog.get("done", 0)), int(prog.get("total", 0))]
+		else:
+			record_text = "COLLECTION CLAIMED" if Seasonal.collection_claimed(season_id) else "COLLECTION NOT YET"
 		rows.append(["%s RECORD" % name, record_text])
 		var best := Seasonal.best_run(season_id)
 		var best_text := "NO RUNS YET"

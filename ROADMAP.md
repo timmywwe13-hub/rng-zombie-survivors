@@ -1,17 +1,17 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 20 (2026-12-23)
-**Current release:** v2.4.1 - Blood Moon
+**Roadmap revision:** 21 (2026-12-25)
+**Current release:** v2.4.2 - Blood Moon
 **Next milestone:** v2.5 - The Arsenal
 **After that:** v2.6 - Mastery & Polish
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 20 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant.
+This is revision 21 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line.
 
-> **Latest check (2026-12-23):** v2.4.0 (PR #1) and the guide audit (PR #2) are merged to `main` at `05c4c9d`. The v2.4.1 patch fixes the invisible Blood Moon bosses: Sanguine Stag and Mire Sovereign were missing from `Art.ZOMBIE_VARIANTS`, so `Art.zombie_region()` returned an empty rect and `zombie.gd:_draw()` returned early, hiding the body, HP bar and telegraphs. The patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
+> **Latest check (2026-12-25):** v2.4.1 is merged to `main` at `6b06d33`. The v2.4.2 playtest patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (v2.4.1):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.1**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.4.2):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.2**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
 
 ### Revision 18 - v2.4 decisions locked (2026-12-23)
 
@@ -46,9 +46,21 @@ The v2.4.0 build shipped the two Blood Moon bosses invisible in gameplay: `autol
 - **Verification:** `--boss` captures both bosses (`tests/17_boss_sanguine_stag.png`, `tests/18_boss_mire_sovereign.png`); `--smoke`, `--boss`, `--eventmoon`, `--season`, `--entityids`, `--meta`, `--codex`, `--lobby` and the quick suite pass.
 - **Scope:** patch only; no new content, no balance changes, no change to wave pacing, boss rotation or draft pool. The pre-existing Censer data/runtime mismatch is untouched.
 
+### Revision 21 - v2.4.2 playtest fixes (2026-12-25)
+
+A full playtest of v2.4.1 (quick suite, 31 bot sweeps across seeds/dates/pacts/threats/start waves/biomes, and a browser pass on the live web build) found and fixed:
+
+- **Censer counter text:** the bestiary now describes the runtime (7 damage pulses in a 240 ring, 20 on death) instead of the unimplemented "smoke hardens the horde".
+- **Forced-rarity draft leak:** `eligible_ids()` takes a `max_rarity`; `make_offer()`, co-op guest drafts and Head Start pass the forced rarity, so a Free Rare Card Boon or Famine's promise can no longer roll an Epic-only event card during a live season. This was the intermittent `--boons` failure.
+- **Shrieker pack calls:** `pack_call` carries the caller's pack type, so a Shrieker alive during the Bellkeeper fight no longer spawns censers (or stalkers during the Mire Sovereign).
+- **Codex layout:** the bestiary paginates 3 rows (12 cards) at a time with UP/DOWN and a page indicator, so every counter note fits inside its card; the compact card layout fits small screens; evolution flavor and event card value text wrap inside their cards.
+- **Event hub ENTER:** `_start_run()` no longer clears the forced biome set by `_on_event_start()`, so ENTER FROSTFALL / ENTER CRIMSON MIRE starts in the season's biome; `--eventmenu` asserts it and joins the quick suite.
+- **Winterfest record line:** seasons without a track show their collection state instead of "TRACK 0/0".
+- **Scope:** patch only; no new content, no balance changes.
+
 ---
 
-## What the game is now (v2.4.1 baseline)
+## What the game is now (v2.4.2 baseline)
 
 | Area | Current state |
 | --- | --- |

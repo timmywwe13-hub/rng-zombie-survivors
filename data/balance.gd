@@ -184,7 +184,7 @@ const ZOMBIE_TYPES := {
 		"soul_chance": 0.12, "shape": "censer", "behavior": "ward",
 		"aura_radius": 240.0, "aura_tick": 0.5, "aura_reduction": 0.25,
 		"weight_growth": 0.55,
-		"counter": "Break the censer; its smoke hardens the horde.",
+		"counter": "Break it at range; its smoke pulses 7 damage in a 240 ring and bursts for 20 on death.",
 	},
 	"stalker": {
 		"name": "Stalker", "hp": 60.0, "speed": 115.0, "damage": 11.0, "xp": 8.0,
@@ -566,7 +566,7 @@ const SFX_VOLUME_DEFAULT := 0.85
 const SCREEN_SHAKE_DEFAULT := 1.0
 const AUDIO_MIX_RATE := 22050
 
-const GAME_VERSION := "2.4.1"
+const GAME_VERSION := "2.4.2"
 const SAVE_FILE := "user://rng_zombie_survivors_save.json"
 const SAVE_VERSION := 2
 

@@ -608,7 +608,7 @@ func event_ids(season_id: String = "") -> Array:
 		out.append(id)
 	return out
 
-func eligible_ids(banished: Array, stack_counts: Dictionary) -> Array:
+func eligible_ids(banished: Array, stack_counts: Dictionary, max_rarity: int = -1) -> Array:
 	var out: Array = []
 	var active := Seasonal.active_id()
 	for id in UPGRADES:
@@ -618,6 +618,17 @@ func eligible_ids(banished: Array, stack_counts: Dictionary) -> Array:
 		var ev := String(def.get("event", ""))
 		if not ev.is_empty() and ev != active:
 			continue
+		if max_rarity >= 0:
+			# A forced-rarity draft (card Boon, Famine's promise, Head Start)
+			# only pays cards that can actually appear at that rarity:
+			# make_card() lifts an event card to its min_rarity and an
+			# evolution to Rare, so a forced Rare must not roll an Epic-only
+			# event card.
+			var floor_rarity := int(def.get("min_rarity", 0))
+			if bool(def.get("evolution", false)):
+				floor_rarity = maxi(floor_rarity, 2)
+			if floor_rarity > max_rarity:
+				continue
 		if int(stack_counts.get(id, 0)) >= int(def.max_stacks):
 			continue
 		var ready := true

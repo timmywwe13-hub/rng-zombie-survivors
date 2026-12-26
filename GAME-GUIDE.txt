@@ -1,7 +1,7 @@
 ================================================================================
                         RNG ZOMBIE SURVIVORS
                       THE COMPLETE GAME GUIDE
-                            Version 2.4.1
+                            Version 2.4.2
 ================================================================================
 
 This file explains the whole game in one place: what it is, how a run works,
@@ -61,7 +61,7 @@ rebirth is the account.
 
 Key facts:
 
-    Release         v2.4.1 "Blood Moon"
+    Release         v2.4.2 "Blood Moon"
     Engine          Godot 4.7, GDScript, GL Compatibility renderer
     Targets         Web export (build/web/), desktop builds, touch/mobile layout
     Viewport        1280 x 720 design resolution, canvas-items stretch
@@ -1338,6 +1338,15 @@ TEST FLAGS
              into the zombie atlas (Art.ZOMBIE_VARIANTS), so both bosses render
              in gameplay with their HP bars and telegraphs; --entityids now
              fails if any Balance.ZOMBIE_TYPES key has no atlas variant.
+     2.4.2    Playtest fixes. Censer counter text matches its runtime (7
+             damage pulses in a 240 ring, 20 on death); forced-rarity drafts
+             (card Boons, Famine's promise, Head Start) no longer leak
+             higher-rarity event cards; Shrieker pack calls no longer borrow
+             the live boss's summon type; the Codex bestiary paginates so every
+             counter note fits inside its card; evolution flavor and event card
+             value text wrap inside their cards; the event hub's ENTER button
+             forces the season's biome again; Winterfest's record line shows
+             its collection state instead of an empty track.
      Online   Optional Supabase layer: global TODAY'S DAILY and ALL-TIME DESCENT
              leaderboards, automatic run submission, device-key identity with
              editable name, cloud save backup/restore and the ONLINE LADDER
@@ -1356,7 +1365,7 @@ optional Supabase backend adds a global Daily/Descent ladder and cloud save
 backup; it is best-effort and never gates local play. Accounts, matchmaking and
 server-authoritative simulation remain out of scope.
 
-    v2.4  Blood Moon  [SHIPPED as 2.4.0, patched in 2.4.1]
+    v2.4  Blood Moon  [SHIPPED as 2.4.0, patched in 2.4.1 and 2.4.2]
           A reusable offline season framework in seasonal.gd, proven by a
           second event: Crimson Mire biome, 2 bosses, 6 cards, Codex tab,
           six-step event track, badge + title and local season records.

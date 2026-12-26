@@ -360,6 +360,13 @@ func _eventmenu() -> void:
 	print("EVENT_MENU overlay=%s active=%s season=%s disabled=%s" % [menu.event_overlay.name, str(Seasonal.is_active()),
 		Seasonal.featured_id(), str(menu.event_overlay._play_btn.disabled)])
 	print("EVENT_MENU_RECORD %s" % menu.event_overlay._record_text(Seasonal.featured_id()))
+	var rec_pos: Vector2 = menu.event_overlay._record_pos()
+	var btn_rect := Rect2(menu.event_overlay._play_btn.position, menu.event_overlay._play_btn.size)
+	var rec_rect := Rect2(rec_pos.x, rec_pos.y - 9.0, 320.0, 12.0)
+	if rec_rect.intersects(btn_rect):
+		print("EVENT_MENU_FAIL record line overlaps the ENTER button")
+		get_tree().quit(1)
+		return
 	if not Seasonal.is_active():
 		if not menu.event_overlay._play_btn.disabled:
 			print("EVENT_MENU_FAIL off-season button is enabled")
@@ -371,8 +378,13 @@ func _eventmenu() -> void:
 	menu.event_overlay._start_event()
 	await _frames(45)
 	var game := get_tree().current_scene
-	print("EVENT_MENU_RESULT scene=%s biome=%s season=%s" % [game.name if game != null else "null",
-		String(GameState.run.get("biome", "")), Seasonal.active_id()])
+	var want_biome := Seasonal.biome(Seasonal.active_id())
+	print("EVENT_MENU_RESULT scene=%s biome=%s season=%s want_biome=%s" % [game.name if game != null else "null",
+		String(GameState.run.get("biome", "")), Seasonal.active_id(), want_biome])
+	if String(GameState.run.get("biome", "")) != want_biome:
+		print("EVENT_MENU_FAIL hub started biome %s, want %s" % [String(GameState.run.get("biome", "")), want_biome])
+		get_tree().quit(1)
+		return
 	get_tree().quit(0)
 
 func _eventfest() -> void:
@@ -558,6 +570,17 @@ func _eventmoon() -> void:
 		fail.append("codex_not_complete")
 	if int(Seasonal.block(Seasonal.BLOOD_MOON).get("runs", 0)) < 1:
 		fail.append("runs_not_recorded")
+	# v2.4.2: the hub record line must not show an empty track for a season
+	# that has none (Winterfest); it falls back to the collection state.
+	var hub = load("res://scripts/ui/event_overlay.gd").new()
+	add_child(hub)
+	await _frames(2)
+	var bm_record: String = hub._record_text(Seasonal.BLOOD_MOON)
+	var wf_record: String = hub._record_text(Seasonal.WINTERFEST)
+	hub.queue_free()
+	print("EVENT_RECORD blood_moon=%s winterfest=%s" % [bm_record, wf_record])
+	if bm_record.contains("TRACK 0/0") or wf_record.contains("TRACK 0/0"):
+		fail.append("record_empty_track")
 	# Restore state so the harness leaves the test save as it found it.
 	SaveManager.data = saved_data
 	SaveManager.save_game()
@@ -611,6 +634,57 @@ func _codex() -> void:
 		await _frames(2)
 		if int(c.tab) != idx:
 			fail.append("season_tab_%s_landed_%d" % [String(sid), int(c.tab)])
+	# v2.4.2: the bestiary paginates so every counter note fits inside its card,
+	# the evolution flavor wraps inside its card, and the event card value text
+	# wraps above its description.
+	c._set_tab(2)
+	await _frames(2)
+	await _shot("16b_codex_bestiary")
+	var body: Rect2 = c._codex_body()
+	var rows_per_page: int = c._bestiary_rows_per_page(body)
+	var pages: int = c._bestiary_page_count(body)
+	var per_page: int = 4 * rows_per_page
+	var card_h: float = c._bestiary_card_h(body)
+	var card_w: float = (body.size.x - 10.0 * 3.0) / 4.0
+	if pages * per_page < Balance.ZOMBIE_TYPES.size():
+		fail.append("bestiary_pages_%d_%d" % [pages, per_page])
+	if card_h < 104.0:
+		fail.append("bestiary_card_h_%.1f" % card_h)
+	for id in Balance.ZOMBIE_TYPES:
+		var counter := String(Balance.ZOMBIE_TYPES[id].get("counter", ""))
+		var text_h := ThemeDB.fallback_font.get_multiline_string_size(counter, HORIZONTAL_ALIGNMENT_LEFT, card_w - 28.0, 8).y
+		if 88.0 + text_h - 9.0 > card_h + 0.5:
+			fail.append("bestiary_counter_overflow_%s_%.1f_%.1f" % [String(id), 88.0 + text_h - 9.0, card_h])
+	c._bestiary_page = 0
+	c._bestiary_turn(1)
+	if pages > 1 and int(c._bestiary_page) != 1:
+		fail.append("bestiary_page_turn_%d" % int(c._bestiary_page))
+	c._bestiary_turn(-1)
+	if int(c._bestiary_page) != 0:
+		fail.append("bestiary_page_back_%d" % int(c._bestiary_page))
+	c._set_tab(1)
+	await _frames(2)
+	var evo_ids: Array = UpgradeDatabase.evolution_ids()
+	var evo_w: float = (body.size.x - 16.0 * float(evo_ids.size() - 1)) / float(maxi(1, evo_ids.size()))
+	var evo_h: float = minf(340.0, body.size.y - 34.0)
+	var evo_k: float = clampf(evo_h / 340.0, 0.62, 1.0)
+	for id in evo_ids:
+		var flavor := String(UpgradeDatabase.get_upgrade(String(id)).get("flavor", ""))
+		var flavor_h := ThemeDB.fallback_font.get_multiline_string_size(flavor, HORIZONTAL_ALIGNMENT_CENTER, evo_w - 24.0, 8).y
+		if flavor_h > 38.0 * evo_k + 0.5:
+			fail.append("evolution_flavor_overflow_%s_%.1f" % [String(id), flavor_h])
+		var effect_h := ThemeDB.fallback_font.get_multiline_string_size(c._evolution_effect_text(String(id)), HORIZONTAL_ALIGNMENT_LEFT, evo_w - 32.0, 8).y
+		if effect_h > 30.0 * evo_k + 0.5:
+			fail.append("evolution_effect_overflow_%s_%.1f" % [String(id), effect_h])
+	for sid in Seasonal.season_ids():
+		var season_id := String(sid)
+		var ev_w: float = (body.size.x - 10.0 * 2.0) / 3.0
+		for id in UpgradeDatabase.event_ids(season_id):
+			var def: Dictionary = UpgradeDatabase.get_upgrade(String(id))
+			var card := UpgradeDatabase.make_card(String(id), maxi(2, int(def.get("min_rarity", 2))))
+			var value_h := ThemeDB.fallback_font.get_multiline_string_size(String(card.get("value_text", "")), HORIZONTAL_ALIGNMENT_LEFT, ev_w - 28.0, 9).y
+			if value_h > 40.5:
+				fail.append("event_value_overflow_%s_%.1f" % [String(id), value_h])
 	var old_vp: Vector2i = get_viewport().size
 	for size in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(390, 844)]:
 		get_viewport().size = size
@@ -3354,6 +3428,25 @@ func _boons() -> void:
 		if int(card.get("rarity", -1)) != rare:
 			fail.append("boon_card_rarity_%d" % int(card.get("rarity", -1)))
 			break
+	# v2.4.2: a forced-rarity draft only pays cards that can appear at that
+	# rarity. Event cards carry a min_rarity (Holiday Spirit and Blood Moon
+	# Blessing are Epic-only), so a forced-Rare draft used to roll an Epic card
+	# during a live season and fail this harness at random.
+	for season_id in Seasonal.season_ids():
+		var sid := String(season_id)
+		Seasonal.set_test_date("2026-12-15" if sid == Seasonal.WINTERFEST else "2026-10-15")
+		for forced in [common, 1, rare]:
+			var leak_id := ""
+			for id in UpgradeDatabase.event_ids(sid):
+				if int(UpgradeDatabase.get_upgrade(String(id)).get("min_rarity", 0)) > forced:
+					leak_id = String(id)
+					break
+			if leak_id.is_empty():
+				fail.append("forced_leak_candidate_missing_%s_%d" % [sid, forced])
+				continue
+			for leak in _forced_offer_leaks(forced, leak_id):
+				fail.append("forced_%d_%s_%s" % [forced, sid, String(leak)])
+	Seasonal.clear_test_overrides()
 	# 3) Famine's promise is not spent on a route the player walked past.
 	GameState.start_run("frostline", "")
 	GameState.apply_gate_choice("frostline", "famine", {})
@@ -3420,6 +3513,24 @@ func _pending_boon_report() -> String:
 	if game == null or not game.has_method("_queue_free_cards"):
 		return "-"
 	return str(game._pending_card_boons)
+
+## v2.4.2: ask make_offer() for a forced-rarity draft with every card except
+## `only_id` banished. Returns the ways the offer leaked a card above the
+## forced rarity (empty when the pool correctly skips it).
+func _forced_offer_leaks(forced: int, only_id: String) -> Array:
+	var leaks: Array = []
+	var saved_banished: Array = GameState.banished.duplicate()
+	GameState.banished = []
+	for id in UpgradeDatabase.UPGRADES:
+		if String(id) != only_id:
+			GameState.banished.append(String(id))
+	for c in GameState.make_offer(false, forced):
+		if String(c.get("id", "")) == only_id:
+			leaks.append("leaked_%s" % only_id)
+		elif not bool(c.get("special", false)) and int(c.get("rarity", -1)) != forced:
+			leaks.append("rarity_%s_%d" % [String(c.get("id", "")), int(c.get("rarity", -1))])
+	GameState.banished = saved_banished
+	return leaks
 
 ## v1.9 performance probe: saturate the wave-40 body cap and report frame cost.
 func _bench40() -> void:
@@ -3650,6 +3761,29 @@ func _boss() -> void:
 		bell_phase = int(bell.phase)
 		if bell_phase != 2:
 			fail.append("bellkeeper_no_enrage")
+		# v2.4.2: a Shrieker's pack call spawns its own runners/walkers, never
+		# the live boss's summon_type (the Bellkeeper's censers).
+		var shrieker = game._create_zombie("shrieker", false, game.player.global_position + Vector2(140, 140))
+		if shrieker != null:
+			shrieker.set_physics_process(false)
+			var censers_before := 0
+			for z in game.zombies:
+				if z != null and is_instance_valid(z) and String(z.type_key) == "censer":
+					censers_before += 1
+			var crowd_before_pack: int = game.zombies.size()
+			shrieker.scream_cooldown = 0.0
+			shrieker._process_support(400.0, Vector2.ZERO, 0.016)
+			var censers_after := 0
+			for z in game.zombies:
+				if z != null and is_instance_valid(z) and String(z.type_key) == "censer":
+					censers_after += 1
+			var pack_added: int = game.zombies.size() - crowd_before_pack
+			print("SHRIEKER_PACK censers_before=%d censers_after=%d added=%d" % [censers_before, censers_after, pack_added])
+			if censers_after > censers_before:
+				fail.append("shrieker_pack_called_censers")
+			if pack_added < 1:
+				fail.append("shrieker_pack_empty")
+			shrieker.queue_free()
 	print("BELLKEEPER_RESULT name=%s hp=%.0f behavior=%s rings=%d censers=%d phase=%d" % [
 		String(bell.display_name), float(bell.hp), String(bell.behavior),
 		bell_rings, bell_censers, bell_phase])

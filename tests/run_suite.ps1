@@ -72,6 +72,8 @@ $tests = [ordered]@{
   # v2.4 seasons: window matrix + leak checks, and Blood Moon content end to end.
   'season'       = @('--season')
   'eventmoon'    = @('--eventmoon')
+  # Event hub: the ENTER button starts a run in the season's own biome.
+  'eventmenu'    = @('--eventmenu')
   # Destructive: keep last.
   'migration'    = @('--migration')
   'dayclock'     = @('--dayclock')

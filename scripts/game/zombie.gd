@@ -19,7 +19,7 @@ signal blocked(zombie: Node2D, hit_dir: Vector2)
 signal erupted(pos: Vector2, radius: float)
 signal lane_strike(pos: Vector2, telegraph: float, duration: float, damage: float, width: float)
 signal aura_pulse(pos: Vector2, radius: float, haste: float, duration: float)
-signal pack_call(pos: Vector2, count: int)
+signal pack_call(pos: Vector2, count: int, pack_type: String)
 signal censer_pulse(pos: Vector2, radius: float, damage: float)
 signal ring_strike(pos: Vector2, inner: float, outer: float, band: float, telegraph: float, expand: float, damage: float)
 signal summon_requested(type_key: String, count: int)
@@ -607,7 +607,7 @@ func _process_support(dist: float, dir: Vector2, delta: float) -> void:
 	scream_cooldown -= delta
 	if scream_cooldown <= 0.0:
 		scream_cooldown = float(data.get("scream_cooldown", 6.0))
-		pack_call.emit(global_position, int(data.get("pack_call", 3)))
+		pack_call.emit(global_position, int(data.get("pack_call", 3)), "")
 		AudioManager.play("boss_warning", 1.75, -14.0)
 
 
@@ -733,7 +733,7 @@ func _process_krampus(dist: float, dir: Vector2, delta: float) -> void:
 	summon_cooldown -= delta
 	if summon_cooldown <= 0.0 and dist < 1100.0:
 		summon_cooldown = float(data.get("summon_cooldown", 8.0)) * GameState.mod("boss_cooldown")
-		pack_call.emit(global_position, int(data.get("summon_count", 4)))
+		pack_call.emit(global_position, int(data.get("summon_count", 4)), String(data.get("summon_type", "runner")))
 		AudioManager.play("boss_warning", 1.35, -6.0)
 	if dist <= radius + Balance.PLAYER_RADIUS + 4.0 and contact_cooldown <= 0.0:
 		contact_cooldown = 0.4
@@ -790,7 +790,7 @@ func _process_stag(dist: float, dir: Vector2, delta: float) -> void:
 	summon_cooldown -= delta
 	if summon_cooldown <= 0.0 and dist < 1100.0:
 		summon_cooldown = float(data.get("summon_cooldown", 9.0)) * GameState.mod("boss_cooldown")
-		pack_call.emit(global_position, int(data.get("summon_count", 3)))
+		pack_call.emit(global_position, int(data.get("summon_count", 3)), String(data.get("summon_type", "runner")))
 		AudioManager.play("boss_warning", 1.4, -7.0)
 	if dist <= radius + Balance.PLAYER_RADIUS + 4.0 and contact_cooldown <= 0.0:
 		contact_cooldown = 0.45
