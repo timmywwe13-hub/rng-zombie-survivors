@@ -92,6 +92,9 @@ const ACCUM_KEYS := [
 	# v2.1 Deep Constellation: Chaos draft odds and Descent payouts.
 	"chest_pct", "golden_pct", "route_rerolls_add", "boon_pct",
 	"threat_soul_pct", "contract_soul_pct", "act_soul_pct",
+	# v2.5 The Arsenal: new evolutions and the RECKLESS / HARVESTER pacts.
+	"evolve_absolute_zero", "evolve_carpet_bomb", "evolve_breach_volley",
+	"healing_pct", "soul_drop_chance_add", "soul_drop_value_add",
 ]
 
 ## Second Wind is a self-revive. When it runs out a survivor goes DOWN rather
@@ -303,7 +306,7 @@ func heal_player_id(id: int, amount: float) -> void:
 		return
 	if p.is_downed() or p.is_out():
 		return
-	var heal := maxf(0.0, amount) * mod("healing")
+	var heal := maxf(0.0, amount) * mod("healing") * float(p.stats.get("healing_mult", 1.0))
 	p.run["hp"] = minf(float(p.run.max_hp), float(p.run.hp) + heal)
 
 
@@ -1105,6 +1108,9 @@ func start_run(force_biome: String = "", p_daily_date: String = "") -> void:
 		"act": 1,
 		"threat": threat,
 		"contracts": [],
+		# v2.5 Endless Cursed Contracts: one active curse, deepest wave taken.
+		"cursed_contract": {},
+		"cursed_depth": 0,
 		"boons": [],
 		"gate_index": 0,
 		"gate_pending": false,
@@ -1209,12 +1215,20 @@ func contract_effects() -> Dictionary:
 				out[key] = float(out.get(key, 1.0)) * v
 	return out
 
-## One modifier vocabulary for Threat and Contracts. Multipliers start at 1.0;
-## the two additive keys start at 0. Values are clamps so a save or a future
-## Contract cannot make a run unplayable or a cap negative.
+## v2.5: the active Cursed Contract's scaled effects (empty when none is active).
+func cursed_effects() -> Dictionary:
+	var c = run.get("cursed_contract", {})
+	if typeof(c) != TYPE_DICTIONARY:
+		return {}
+	var effects = c.get("effects", {})
+	return effects if typeof(effects) == TYPE_DICTIONARY else {}
+
+## One modifier vocabulary for Threat, Contracts and Cursed Contracts.
+## Multipliers start at 1.0; the additive keys start at 0. Values are clamps so
+## a save or a future Contract cannot make a run unplayable or a cap negative.
 func mod(key: String, default: float = 1.0) -> float:
 	var value := default
-	var sources: Array = [threat_effects(), contract_effects()]
+	var sources: Array = [threat_effects(), contract_effects(), cursed_effects()]
 	for source in sources:
 		if not source.has(key):
 			continue
@@ -1234,6 +1248,9 @@ func souls_multiplier() -> float:
 	var contracts: Array = run.get("contracts", [])
 	for id in contracts:
 		mult *= 1.0 + float(DescentDatabase.contract(String(id)).get("souls", 0.0))
+	var cursed = run.get("cursed_contract", {})
+	if typeof(cursed) == TYPE_DICTIONARY and not cursed.is_empty():
+		mult *= 1.0 + float(cursed.get("souls", 0.0))
 	# v2.1 Deep Constellation: the Descent branch pays you back for engaging
 	# the Descent. Threat pays a flat bonus at Threat 1+, Contracts pay while
 	# one is active, and cleared Acts pay per Act (gates passed + the clear).
@@ -1270,6 +1287,45 @@ func think_contract_seen(id: String) -> void:
 	SaveManager.data["descent"] = descent
 	check_achievements("descent", false)
 	SaveManager.save_game()
+
+func think_cursed_seen(id: String) -> void:
+	if id.is_empty() or not DescentDatabase.CURSED_CONTRACTS.has(id):
+		return
+	var descent: Dictionary = SaveManager.data.get("descent", {})
+	var seen: Array = descent.get("cursed_seen", [])
+	if id in seen:
+		return
+	seen.append(id)
+	descent["cursed_seen"] = seen
+	SaveManager.data["descent"] = descent
+	SaveManager.save_game()
+
+## v2.5: take the Cursed Contract offered at an Endless Gate. One active per
+## run: a new curse replaces the old one, and the deepest wave taken is written
+## to the save for Records.
+func apply_cursed_contract(offer: Dictionary) -> Dictionary:
+	if not is_run_active() or offer.is_empty():
+		return {}
+	var id := String(offer.get("id", ""))
+	if not DescentDatabase.CURSED_CONTRACTS.has(id):
+		return {}
+	var depth := clampi(int(offer.get("depth", 1)), 1, DescentDatabase.CURSED_MAX_DEPTH)
+	var wave_taken := maxi(int(offer.get("wave", 0)),
+		DescentDatabase.CURSED_DEPTH_START + (depth - 1) * DescentDatabase.CURSED_DEPTH_STEP)
+	var scaled := DescentDatabase.cursed_contract(id, depth)
+	scaled["wave"] = wave_taken
+	scaled["replaces"] = String(offer.get("replaces", ""))
+	run["cursed_contract"] = scaled
+	run["cursed_depth"] = maxi(int(run.get("cursed_depth", 0)), wave_taken)
+	SaveManager.data["cursed_depth"] = maxi(int(SaveManager.data.get("cursed_depth", 0)), wave_taken)
+	think_cursed_seen(id)
+	stats = compute_stats()
+	notification.emit("CURSED CONTRACT: %s D%d - %s" % [String(scaled.name).to_upper(), depth, String(scaled.rule)], Color("#ff8787"))
+	AudioManager.play("legendary", 0.7)
+	stats_changed.emit()
+	meta_changed.emit()
+	SaveManager.save_game()
+	return scaled
 
 func apply_gate_choice(biome: String, contract_id: String, boon: Dictionary) -> void:
 	if not is_run_active():
@@ -1679,10 +1735,12 @@ func add_xp(amount: float) -> void:
 		AudioManager.play("levelup")
 	xp_changed.emit(float(run.xp), float(run.xp_to_next), int(run.level))
 
-func heal_player(amount: float) -> void:
+func heal_player(amount: float, apply_mult: bool = true) -> void:
 	if run.is_empty():
 		return
-	var heal := maxf(0.0, amount) * mod("healing")
+	var heal := maxf(0.0, amount)
+	if apply_mult:
+		heal *= mod("healing") * float(stats.get("healing_mult", 1.0))
 	if heal <= 0.0:
 		return
 	var before := float(run.hp)
@@ -2152,9 +2210,11 @@ func compute_stats_for(meta_acc: Dictionary, upgrades_by_id: Dictionary, pact_id
 	if not pact_id.is_empty():
 		_add_effects(acc, PactDatabase.get_pact(pact_id).get("effects", {}))
 	var b: Dictionary = Balance.BASE_STATS
+	var healing_mult := clampf(1.0 + float(acc.get("healing_pct", 0.0)), 0.2, 2.0)
 	var s := {
 		"max_hp": maxf(10.0, round((float(b.max_hp) + acc.max_hp_add) * (1.0 + acc.max_hp_pct))),
-		"hp_regen": maxf(0.0, (float(b.hp_regen) + acc.regen_add) * mod("healing")),
+		"hp_regen": maxf(0.0, (float(b.hp_regen) + acc.regen_add) * mod("healing") * healing_mult),
+		"healing_mult": healing_mult,
 		"move_speed": maxf(40.0, float(b.move_speed) * (1.0 + acc.move_speed_pct)),
 		"damage": maxf(0.5, (float(b.damage) + acc.damage_add) * (1.0 + acc.damage_pct)),
 		"fire_rate": clampf(float(b.fire_rate) * (1.0 + acc.fire_rate_pct), 0.2, Balance.FIRE_RATE_CAP),
@@ -2185,6 +2245,11 @@ func compute_stats_for(meta_acc: Dictionary, upgrades_by_id: Dictionary, pact_id
 		"evolve_railgun": float(acc.evolve_railgun) > 0.0,
 		"evolve_storm": float(acc.evolve_storm) > 0.0,
 		"evolve_sawblade": float(acc.evolve_sawblade) > 0.0,
+		"evolve_absolute_zero": float(acc.get("evolve_absolute_zero", 0.0)) > 0.0,
+		"evolve_carpet_bomb": float(acc.get("evolve_carpet_bomb", 0.0)) > 0.0,
+		"evolve_breach_volley": float(acc.get("evolve_breach_volley", 0.0)) > 0.0,
+		"soul_drop_chance_add": maxf(0.0, float(acc.get("soul_drop_chance_add", 0.0))),
+		"soul_drop_value_add": maxf(0.0, float(acc.get("soul_drop_value_add", 0.0))),
 		"shield": maxf(0.0, float(b.shield) + acc.shield_add),
 		"damage_reduction": clampf(float(b.damage_reduction) + acc.damage_reduction_add, 0.0, 0.80),
 		"soul_gain": maxf(0.05, float(b.soul_gain) * (1.0 + acc.soul_gain_pct)),
@@ -2377,6 +2442,8 @@ func compute_results_for(p: RunPlayer) -> Dictionary:
 		"drop_souls": drop_souls,
 		"subtotal": subtotal,
 		"total": total,
+		"cursed_depth": int(p.run.get("cursed_depth", 0)),
+		"cursed_soul_mult": 1.0 + float((p.run.get("cursed_contract", {}) as Dictionary).get("souls", 0.0)),
 	}
 
 
@@ -2448,6 +2515,9 @@ func end_run() -> Dictionary:
 	var multiplied := subtotal * soul_mult * souls_multiplier()
 	var clear_bonus := Balance.CLEAR_SOUL_BONUS if bool(run.get("cleared", false)) else 0
 	var total: int = int(floor(multiplied + drop_souls)) + clear_bonus
+	var active_cursed = run.get("cursed_contract", {})
+	if typeof(active_cursed) != TYPE_DICTIONARY:
+		active_cursed = {}
 	var results := {
 		"wave": int(_run_counter("wave", 1)),
 		"kills": int(_run_counter("kills", 0)),
@@ -2473,6 +2543,9 @@ func end_run() -> Dictionary:
 		"deepest_act": int(run.get("deepest_act", 1)),
 		"threat": int(run.get("threat", 0)),
 		"contracts": run.get("contracts", []).duplicate(),
+		"cursed_contract": active_cursed.duplicate(true),
+		"cursed_depth": int(run.get("cursed_depth", 0)),
+		"cursed_soul_mult": 1.0 + float(active_cursed.get("souls", 0.0)),
 		"boons": run.get("boons", []).duplicate(),
 		"daily": bool(run.get("daily", false)),
 		"daily_date": String(run.get("daily_date", "")),
@@ -2555,6 +2628,8 @@ func record_run_history(results: Dictionary) -> void:
 		"daily": bool(results.get("daily", false)),
 		"contracts": (results.get("contracts", []) as Array).duplicate(),
 		"cleared": bool(results.get("cleared", false)),
+		"cursed_depth": maxi(0, int(results.get("cursed_depth", 0))),
+		"cursed_id": String((results.get("cursed_contract", {}) as Dictionary).get("id", "")),
 	}
 	history.push_front(entry)
 	while history.size() > 5:
@@ -2734,6 +2809,10 @@ func next_run_briefing() -> Dictionary:
 		"rule": Seasonal.rule(season_id),
 		"pact": pact,
 		"pact_name": String(PactDatabase.get_pact(pact).get("name", "")) if not pact.is_empty() else "",
+		"pact_bonus": String(PactDatabase.get_pact(pact).get("bonus", "")) if not pact.is_empty() else "",
+		"pact_cost": String(PactDatabase.get_pact(pact).get("cost", "")) if not pact.is_empty() else "",
+		"pact_desc": String(PactDatabase.get_pact(pact).get("desc", "")) if not pact.is_empty() else "",
+		"pact_color": String(PactDatabase.get_pact(pact).get("color", "#ffffff")) if not pact.is_empty() else "",
 		"start_wave": int(stats_now.get("start_wave_add", 0)) + 1,
 		"start_level": int(stats_now.get("start_level", 1)),
 		"first_boss": first_boss,

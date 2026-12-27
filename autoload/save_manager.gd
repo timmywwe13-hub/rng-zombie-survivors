@@ -44,6 +44,8 @@ const DEFAULTS := {
 	"bosses_seen": [],
 	"keystones_seen": [],
 	"pact_runs": 0,
+	# v2.5 The Arsenal: deepest Cursed Contract wave taken (0 = never). Additive.
+	"cursed_depth": 0,
 	"run_history": [],
 	"total_chests_opened": 0,
 	"winterfest": {
@@ -107,7 +109,7 @@ const DEFAULTS := {
 			"chain_lightning", "lifesteal", "range_up", "bullet_speed_up",
 			"magnet_up", "xp_gain_up", "luck_up", "slow_on_hit", "shockwave",
 			"orbit_blades", "cluster_payload", "cryo_nova", "inferno_engine",
-			"railgun_engine", "storm_engine",
+			"railgun_engine", "storm_engine", "absolute_zero", "carpet_bomb", "breach_volley",
 		],
 		"show_counters": false,
 		# v1.7 access pass: presentation and readability controls.
@@ -142,6 +144,8 @@ const DEFAULTS := {
 		"threat_unlocked": 0,
 		"threat_cleared": -1,
 		"contracts_seen": [],
+		# v2.5: Cursed Contracts seen at Endless Gates (Codex progress).
+		"cursed_seen": [],
 		"titles": [],
 		"bone_orchard_cleared": false,
 		"gates_taken": 0,
@@ -210,6 +214,8 @@ func _normalize(out: Dictionary) -> Dictionary:
 	if typeof(out.get("selected_pact", "")) != TYPE_STRING:
 		out["selected_pact"] = ""
 	out["run_history"] = _sanitize_history(out.get("run_history", []))
+	var raw_cursed = out.get("cursed_depth", 0)
+	out["cursed_depth"] = maxi(0, int(raw_cursed)) if (typeof(raw_cursed) == TYPE_INT or typeof(raw_cursed) == TYPE_FLOAT) else 0
 	out["descent"] = _sanitize_descent(out.get("descent", {}))
 	out["online"] = _sanitize_online(out.get("online", {}))
 	out["winterfest"] = _sanitize_season_block(out.get("winterfest", {}), DEFAULTS.winterfest)
@@ -266,6 +272,7 @@ func _sanitize_descent(value) -> Dictionary:
 	d["threat_unlocked"] = clampi(int(value.get("threat_unlocked", 0)), 0, 10)
 	d["threat_cleared"] = clampi(int(value.get("threat_cleared", -1)), -1, 10)
 	d["contracts_seen"] = _known_strings(value.get("contracts_seen", []), DescentDb.CONTRACTS.keys())
+	d["cursed_seen"] = _known_strings(value.get("cursed_seen", []), DescentDb.CURSED_CONTRACTS.keys())
 	d["titles"] = _known_strings(value.get("titles", []), KNOWN_TITLES)
 	d["bone_orchard_cleared"] = bool(value.get("bone_orchard_cleared", false))
 	d["gates_taken"] = maxi(0, int(value.get("gates_taken", 0)))
@@ -335,6 +342,8 @@ func _sanitize_history(value) -> Array:
 			"daily": bool(item.get("daily", false)),
 			"contracts": _unique_strings(item.get("contracts", [])),
 			"cleared": bool(item.get("cleared", false)),
+			"cursed_depth": maxi(0, int(item.get("cursed_depth", 0))),
+			"cursed_id": String(item.get("cursed_id", "")) if DescentDb.CURSED_CONTRACTS.has(String(item.get("cursed_id", ""))) else "",
 		}
 		out.append(entry)
 		if out.size() >= 5:

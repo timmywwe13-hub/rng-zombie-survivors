@@ -541,6 +541,38 @@ static func draw_icon(ci: CanvasItem, center: Vector2, r: float, color: Color, i
 			ci.draw_arc(sc, r * 0.82, 0.0, TAU, 24, Color(color.r, color.g, color.b, 0.45), maxf(1.0, w * 0.65))
 			ci.draw_circle(sc + Vector2(0, -r * 0.05), r * 0.33, color.lightened(0.55))
 			ci.draw_circle(sc + Vector2(-r * 0.12, -r * 0.15), r * 0.13, Color(1.0, 1.0, 1.0, 0.9))
+		"zero":
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				var dir := Vector2.from_angle(a)
+				ci.draw_line(center, center + dir * r, color, w * 1.2)
+				ci.draw_line(center + dir * r * 0.55, center + dir.rotated(0.75) * r * 0.85, color, w * 0.8)
+				ci.draw_line(center + dir * r * 0.55, center + dir.rotated(-0.75) * r * 0.85, color, w * 0.8)
+			ci.draw_circle(center, r * 0.26, color.lightened(0.5))
+		"carpet":
+			ci.draw_circle(center, r * 0.34, color)
+			for i in 4:
+				var a := TAU * float(i) / 4.0 + PI * 0.25
+				var p := center + Vector2.from_angle(a) * r * 0.72
+				ci.draw_line(center, p, Color(color.r, color.g, color.b, 0.55), w * 0.6)
+				ci.draw_circle(p, r * 0.24, color.lightened(0.25))
+		"breach":
+			for i in 3:
+				var off := (float(i) - 1.0) * r * 0.42
+				ci.draw_line(center + Vector2(-r, off * 0.5), center + Vector2(r * 0.55, off), color, w * 1.1)
+				ci.draw_colored_polygon(PackedVector2Array([
+					center + Vector2(r * 0.9, off), center + Vector2(r * 0.45, off - r * 0.22),
+					center + Vector2(r * 0.45, off + r * 0.22),
+				]), color)
+			ci.draw_arc(center + Vector2(r * 0.1, 0), r * 0.72, -1.1, 1.1, 12, color.lightened(0.35), w * 1.2)
+		"curse":
+			ci.draw_circle(center + Vector2(0, -r * 0.12), r * 0.62, color)
+			ci.draw_rect(Rect2(center + Vector2(-r * 0.34, r * 0.28), Vector2(r * 0.68, r * 0.5)), color)
+			ci.draw_circle(center + Vector2(-r * 0.24, -r * 0.12), r * 0.16, Color(0.05, 0.03, 0.05, 0.9))
+			ci.draw_circle(center + Vector2(r * 0.24, -r * 0.12), r * 0.16, Color(0.05, 0.03, 0.05, 0.9))
+			ci.draw_line(center + Vector2(-r * 0.16, r * 0.52), center + Vector2(-r * 0.16, r * 0.78), Color(0.05, 0.03, 0.05, 0.9), w * 0.8)
+			ci.draw_line(center + Vector2(r * 0.16, r * 0.52), center + Vector2(r * 0.16, r * 0.78), Color(0.05, 0.03, 0.05, 0.9), w * 0.8)
+			ci.draw_arc(center + Vector2(0, -r * 0.12), r * 0.95, -2.5, -0.65, 12, Color(color.r, color.g, color.b, 0.6), w * 0.8)
 		"play":
 			ci.draw_colored_polygon(PackedVector2Array([
 				center + Vector2(-r * 0.55, -r * 0.8), center + Vector2(r * 0.85, 0),

@@ -101,6 +101,40 @@ const SHOCKWAVE_RANK_INTERVAL_CUT := 0.18   # Each rank pulses this much faster.
 const SAWBLADE_DAMAGE_MULT := 1.7
 const SAWBLADE_RADIUS_BONUS := 28.0
 
+# --- v2.5 The Arsenal: evolution tuning --------------------------------
+# Absolute Zero: cold hits build chill; at the threshold a normal zombie
+# freezes solid (no movement, no attacks), takes bonus damage and shatters on
+# death. Bosses cannot be frozen; they only take a short deep chill.
+const ABSOLUTE_ZERO_CHILL_STACKS := 4
+const ABSOLUTE_ZERO_CHILL_WINDOW := 3.0
+const ABSOLUTE_ZERO_FREEZE_TIME := 1.4
+const ABSOLUTE_ZERO_FROZEN_VULN := 1.25
+const ABSOLUTE_ZERO_BOSS_SLOW := 0.35
+const ABSOLUTE_ZERO_BOSS_SLOW_TIME := 1.5
+const ABSOLUTE_ZERO_SHATTER_RADIUS := 120.0
+const ABSOLUTE_ZERO_SHATTER_FRACTION := 0.75
+const ABSOLUTE_ZERO_SHATTER_MAX_TARGETS := 6
+const ABSOLUTE_ZERO_SHATTER_FRAME_CAP := 8
+# Carpet Bomb: each explosion scatters delayed bomblets across the blast area.
+# Every bomblet is its own blast and still respects EXPLOSION_MAX_TARGETS.
+const CARPET_BOMBLETS := 4
+const CARPET_DELAY_STEP := 0.12
+const CARPET_RADIUS_FRACTION := 0.45
+const CARPET_DAMAGE_FRACTION := 0.28
+const CARPET_OFFSET_FRACTION := 0.85
+const CARPET_MAX_ACTIVE := 10
+# Breach Volley: each shot becomes a tight three-bolt volley. Bolts break
+# shields and mark targets for bonus damage; Railgun keeps the long line.
+const BREACH_VOLLEY_BOLTS := 3
+const BREACH_DAMAGE_MULT := 0.38
+const BREACH_SPREAD_DEGREES := 5.0
+const BREACH_RANGE_MULT := 0.85
+const BREACH_SPEED_MULT := 0.95
+const BREACH_PIERCE_BONUS := 1
+const BREACH_VULN := 1.15
+const BREACH_VULN_TIME := 2.0
+const BREACH_SHIELD_BREAK_TIME := 2.5
+
 # --- aim assist ---
 const AIM_MIN_TARGET_DISTANCE := 26.0   # Closer than this, keep the current aim instead of spinning.
 const TARGET_SWITCH_RATIO := 0.70       # Only switch auto-aim targets when another zombie is this much closer.
@@ -487,7 +521,7 @@ const DEFAULT_AUTO_PICK_PRIORITY := [
 	"chain_lightning", "lifesteal", "range_up", "bullet_speed_up",
 	"magnet_up", "xp_gain_up", "luck_up", "slow_on_hit", "shockwave",
 	"orbit_blades", "cluster_payload", "cryo_nova", "inferno_engine",
-	"railgun_engine", "storm_engine",
+	"railgun_engine", "storm_engine", "absolute_zero", "carpet_bomb", "breach_volley",
 ]
 
 # ---------------------------------------------------------------------------
@@ -566,7 +600,7 @@ const SFX_VOLUME_DEFAULT := 0.85
 const SCREEN_SHAKE_DEFAULT := 1.0
 const AUDIO_MIX_RATE := 22050
 
-const GAME_VERSION := "2.4.4"
+const GAME_VERSION := "2.5.0"
 const SAVE_FILE := "user://rng_zombie_survivors_save.json"
 const SAVE_VERSION := 2
 
@@ -720,8 +754,8 @@ func rarity_color(index: int) -> Color:
 func type_color(key: String) -> Color:
 	return Color(ZOMBIE_TYPES.get(key, {}).get("color", "#ffffff"))
 
-func soul_pickup_chance(luck: float) -> float:
-	return minf(0.65, SOUL_PICKUP_CHANCE + luck * SOUL_PICKUP_LUCK_SCALE)
+func soul_pickup_chance(luck: float, bonus: float = 0.0) -> float:
+	return minf(0.65, SOUL_PICKUP_CHANCE + luck * SOUL_PICKUP_LUCK_SCALE + maxf(0.0, bonus))
 
-func soul_pickup_value(wave: int) -> int:
-	return maxi(1, int(round(SOUL_PICKUP_BASE + wave * SOUL_PICKUP_WAVE_SCALE)))
+func soul_pickup_value(wave: int, bonus: float = 0.0) -> int:
+	return maxi(1, int(round(SOUL_PICKUP_BASE + wave * SOUL_PICKUP_WAVE_SCALE + maxf(0.0, bonus))))

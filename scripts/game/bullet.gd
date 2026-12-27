@@ -28,6 +28,10 @@ var range_left := 450.0
 var color := Color("#ffd166")
 var cryo := 0
 var railgun := false
+## v2.5 evolutions: Absolute Zero cold, Carpet Bomb blasts, Breach Volley bolts.
+var absolute_zero := false
+var carpet := false
+var breach := false
 var render_batched := false
 
 var _hits: Array = []
@@ -72,6 +76,9 @@ func setup_friendly(origin: Vector2, dir: Vector2, stats: Dictionary, game_ref: 
 	slow_amount = float(stats.slow)
 	cryo = int(stats.get("cryo", 0))
 	railgun = bool(stats.get("evolve_railgun", false))
+	absolute_zero = bool(stats.get("evolve_absolute_zero", false))
+	carpet = bool(stats.get("evolve_carpet_bomb", false))
+	breach = bool(stats.get("evolve_breach_volley", false))
 	if railgun:
 		pierce_left = maxi(pierce_left, 8)
 		damage *= 1.18
@@ -79,8 +86,14 @@ func setup_friendly(origin: Vector2, dir: Vector2, stats: Dictionary, game_ref: 
 		range_left = float(stats.get("range", 450.0)) * 1.35 + 80.0
 	else:
 		range_left = float(stats.get("range", 450.0)) * 1.15 + 40.0
+	if breach:
+		damage *= Balance.BREACH_DAMAGE_MULT
+		pierce_left += Balance.BREACH_PIERCE_BONUS
+		speed *= Balance.BREACH_SPEED_MULT
+		velocity = _dir * speed
+		range_left *= Balance.BREACH_RANGE_MULT
 	life = Balance.BULLET_LIFETIME
-	color = Color("#7dd3fc") if railgun else (Color("#ffe066") if is_crit else Color("#fff1a8"))
+	color = Color("#ff9f6b") if breach else (Color("#7dd3fc") if railgun else (Color("#ffe066") if is_crit else Color("#fff1a8")))
 	_cache_game_calls()
 	global_position = origin
 	visible = true
@@ -105,6 +118,9 @@ func setup_hostile(origin: Vector2, dir: Vector2, dmg: float, spd: float, game_r
 	slow_amount = 0.0
 	cryo = 0
 	railgun = false
+	absolute_zero = false
+	carpet = false
+	breach = false
 	range_left = 1200.0
 	life = 3.0
 	color = Color("#c084fc")
@@ -192,6 +208,8 @@ func _check_zombie_hits() -> void:
 			continue
 		_hits.append(z)
 		var hit_dir := _dir
+		if breach:
+			z.apply_breach(Balance.BREACH_VULN, Balance.BREACH_VULN_TIME, Balance.BREACH_SHIELD_BREAK_TIME)
 		z.take_damage(damage, is_crit, hit_dir, 150.0 if not z.is_boss else 18.0, "bullet", owner_id)
 		if bool(z.blocked_this_hit):
 			if _has_burst:
@@ -206,12 +224,12 @@ func _check_zombie_hits() -> void:
 			var burn := burn_dps + damage * Balance.BURN_HIT_DAMAGE_FRACTION
 			z.apply_burn(burn, Balance.BURN_DURATION)
 		if slow_amount > 0.0:
-			z.apply_slow(slow_amount, Balance.SLOW_DURATION)
+			z.apply_cold(slow_amount, Balance.SLOW_DURATION, absolute_zero)
 		if explosive > 0.0:
 			var radius := Balance.EXPLOSION_BASE_RADIUS + Balance.EXPLOSION_RADIUS_PER_POWER * explosive
 			var blast := damage * Balance.EXPLOSION_DAMAGE_FRACTION * (1.0 + explosive * 0.35)
 			if _has_explode:
-				game.explode_at(global_position, radius, blast, z)
+				game.explode_at(global_position, radius, blast, z, 0, carpet)
 		if _has_chain:
 			game.try_chain(z, damage * Balance.CHAIN_DAMAGE_FRACTION, _hits)
 		if pierce_left > 0:
@@ -256,4 +274,7 @@ func _draw() -> void:
 	if railgun:
 		draw_line(Vector2(-24, 0), Vector2(24, 0), Color(0.55, 0.85, 1.0, 0.75), 1.6)
 		draw_circle(Vector2.ZERO, 2.4, Color(0.85, 0.96, 1.0, 0.95))
+	if breach:
+		draw_line(Vector2(-18, 0), Vector2(18, 0), Color(1.0, 0.62, 0.42, 0.8), 1.6)
+		draw_circle(Vector2.ZERO, 2.2, Color(1.0, 0.85, 0.7, 0.95))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
