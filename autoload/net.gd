@@ -176,7 +176,7 @@ var via_relay := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if "--coop-lobby-gate" in OS.get_cmdline_user_args() or "--coop-gate" in OS.get_cmdline_user_args():
+	if "--coop-lobby-gate" in OS.get_cmdline_user_args() or "--coop-gate" in OS.get_cmdline_user_args() or "--coop-endless" in OS.get_cmdline_user_args():
 		# The harness drives hosting/joining itself; the gate flag enables the
 		# network for a headless process.
 		_auto_test = true

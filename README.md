@@ -1,8 +1,8 @@
 # RNG Zombie Survivors
 
-**Version 2.4.4 - Blood Moon**
+**Version 2.5.0 - The Arsenal**
 
-RNG Zombie Survivors is a fast, top-down survival game built around random upgrade cards, weapon evolutions, permanent Soul upgrades and rebirth. You move, the gun aims and fires itself, and every level-up turns into a choice between three random cards. The run is now a four-Act Descent: clear wave 40 to win, take a Gate route and Contract after each boss, or keep going into Endless. Souls you bank make the next run stronger. The game is fully playable offline; an optional online layer adds a global Daily/Descent ladder, cloud save backup and two-player Party Co-op through Supabase.
+RNG Zombie Survivors is a fast, top-down survival game built around random upgrade cards, weapon evolutions, permanent Soul upgrades and rebirth. You move, the gun aims and fires itself, and every level-up turns into a choice between three random cards. The run is now a four-Act Descent: clear wave 40 to win, take a Gate route and Contract after each boss, or keep going into Endless. The Arsenal adds three evolutions (Absolute Zero, Carpet Bomb, Breach Volley), two pacts (RECKLESS, Harvester) and Endless Cursed Contracts every 10 waves past 40. Souls you bank make the next run stronger. The game is fully playable offline; an optional online layer adds a global Daily/Descent ladder, cloud save backup and two-player Party Co-op through Supabase.
 
 A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zombie-survivors.surge.sh/) with a mirror at [littleguy22.surge.sh](https://littleguy22.surge.sh/). Links live in `data/credits.gd` and can change without a code change.
 
@@ -20,6 +20,7 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 - [Enemies, elites and bosses](#enemies-elites-and-bosses)
 - [Biomes and hazards](#biomes-and-hazards)
 - [Souls, the skill tree and rebirth](#souls-the-skill-tree-and-rebirth)
+- [Pacts and Endless Cursed Contracts](#pacts-and-endless-cursed-contracts)
 - [Seasonal events](#seasonal-events)
 - [Settings and accessibility](#settings-and-accessibility)
 - [Saving and progress](#saving-and-progress)
@@ -36,14 +37,14 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 
 | | |
 | --- | --- |
-| **Release** | v2.4.4 - Blood Moon |
+| **Release** | v2.5.0 - The Arsenal |
 | **Engine** | Godot 4.7, GDScript |
 | **Renderer** | GL Compatibility |
 | **Targets** | Web export (`build/web/`), desktop builds from the same project, touch/mobile layout |
 | **Viewport** | 1280 x 720 design resolution, canvas-items stretch |
 | **Arena** | 9200 x 9200 world units (v2.2, doubled from 4600 for two-player co-op) |
 | **Save** | JSON schema 2 in the Godot user-data folder, with a `.bak` fallback |
-| **Session** | Four Acts x 10 waves. Clear wave 40, then bank or continue Endless. Death ends the run. |
+| **Session** | Four Acts x 10 waves. Clear wave 40, then bank or continue Endless, where a Cursed Contract is offered at every Gate from wave 50 on. Death ends the run. |
 | **Online** | Optional Supabase layer: global Daily / all-time Descent ladder, cloud save backup and two-player Party Co-op rooms. Offline play is unaffected. |
 
 The game is deliberately data-driven: almost every number lives in `data/balance.gd`, the draft pool in `data/upgrade_database.gd`, the permanent tree in `data/skill_tree_database.gd`, the prestige shop in `data/rebirth_database.gd`, and the seasonal window in `data/seasonal.gd`.
@@ -147,7 +148,7 @@ So an event run meets the season's two bosses at waves 10 and 20, then shares th
 
 ## Cards, rarities and build-craft
 
-There are **27 base cards**, **4 evolution cards**, **6 Winterfest cards** and **6 Blood Moon cards**. Base cards can appear at any rarity; evolution cards are always shown as gold EVOLUTION cards and are limited to one copy. Event cards only enter the draft while their season is live.
+There are **27 base cards**, **8 Descent cards**, **9 evolution cards** (4 base-line, 2 Descent and 3 Arsenal), **6 Winterfest cards** and **6 Blood Moon cards** - 56 draft entries in all. Base cards can appear at any rarity; evolution cards are always shown as gold EVOLUTION cards and are limited to one copy. Event cards only enter the draft while their season is live.
 
 ### Base card pool
 
@@ -216,6 +217,9 @@ Evolution cards appear gold in the draft once their prerequisite stacks are owne
 | **Sawblade** | Orbit Blades x4 + Ricochet x1 | Orbit blades become a sawblade; +1 orbit blade. |
 | **Railgun** | AP Rounds x3 + Hot Load x3 | Shots pierce 8 targets and gain +18% damage and bullet speed, plus +14 damage, +2 pierce and +35% bullet speed. |
 | **Storm Engine** | Chain Lightning x2 + Shockwave x2 | Shockwave pulses chain twice, with +15% chain rate, +1 shockwave power and +0.15 chain. |
+| **Absolute Zero** | Frost Rounds x3 + Cryo Nova x2 | 4 cold hits within 3 seconds freeze a zombie for 1.4 seconds (no move, no attack); frozen zombies take +25% damage and shatter on death for 75% of the last hit in a 120 radius, up to 6 targets. Bosses instead take a 35% slow for 1.5 seconds. Also +1 cryo and +8% slow. |
+| **Carpet Bomb** | Explosive Rounds x3 + Cluster Payload x2 | Every explosion scatters 4 delayed bomblets (0.12 second stagger, 45% radius, 28% damage, 85% offset); at most 10 bomblets wait at once and depth-1 blasts still respect the explosion target cap. Also +0.5 explosion power and +1 cluster. |
+| **Breach Volley** | AP Rounds x3 + Sunder Rounds x2 | Each shot becomes 3 bolts in a 5-degree fan at 38% damage, +1 pierce, 85% range and 95% speed. Hits mark the target: +15% damage taken for 2 seconds and its shield arc is broken for 2.5 seconds. Also +1 pierce and +1 sunder. |
 
 ### Synergies
 
@@ -394,6 +398,35 @@ The UI also shows a combined global multiplier (damage, HP, XP and Souls product
 
 ---
 
+## Pacts and Endless Cursed Contracts
+
+### Pacts
+
+Pacts unlock after the first rebirth. One pact is active at a time, and each pairs a real bonus with a real cost for the whole run. The active pact and its bonus and cost lines are shown in the next-run briefing before you start.
+
+| Pact | Bonus | Cost |
+| --- | --- | --- |
+| **BERSERKER** | +35% damage | -20% max HP |
+| **WINDRUNNER** | +25% move speed | -15% fire rate |
+| **SOULBOUND** | +50% Souls, +1 reroll | -25% XP gain |
+| **BULWARK** | +40% max HP, +4 armor | -20% move speed, -10% damage |
+| **RECKLESS** | +60% damage, +20% fire rate | -40% max HP, -30% healing |
+| **HARVESTER** | +6% Soul drop chance, +1 Soul per drop | -20% damage, -15% max HP |
+
+RECKLESS's healing penalty applies to every heal and regeneration tick (floored at 20% of normal healing). HARVESTER's drop bonus is additive on the Soul pickup roll and value, so it does not multiply with Soulbound, TYCOON, MIDAS TOUCH or event Soul multipliers; in Party Co-op the drop roll uses the stats of the survivor who landed the killing blow.
+
+### Endless Cursed Contracts
+
+Past the wave-40 clear, every 10th wave (50, 60, 70, ...) ends in a Gate that offers a Cursed Contract alongside the normal routes. Cursed Contracts are always opt-in: the Gate previews the contract, its risk and its reward, and the toggle starts on DECLINE. Taking one replaces any active Cursed Contract (one per run) and stacks with the normal route Contract.
+
+- **Depths:** the first offer is Depth 1, the next Depth 2 and the third Depth 3; the depth caps at 3 and the contract's numbers scale with it.
+- **Five contracts:** Blood Price (enemy damage), Iron Veil (enemy HP), Swarmfall (spawn count), Hunger (healing) and Ember Storm (hazard rate and damage). Each pays a Cursed Souls bonus (20-55%) to the end-of-run Souls multiplier.
+- **Records:** the save tracks `cursed_depth` (deepest Cursed Contract wave taken) and `descent.cursed_seen`; the RECORDS band shows CURSED DEPTH, the HUD and death screen show the active contract, and the Codex DESCENT tab lists all five with their seen state.
+- **Co-op:** the host previews and chooses; the guest sees the same read-only offer and the host's choice is mirrored, with the curse applied to the shared run.
+- **Daily:** the Daily's fixed route never offers a Cursed Contract.
+
+---
+
 ## Seasonal events
 
 Seasons are date-gated events driven by one data registry in `data/seasonal.gd`. One season is active at a time, on local time; outside its window its content is hidden, not deleted. The main menu shows the seasonal banner and countdown, the run HUD shows a season tag, and the event hub explains the live season (or the next one to open) and shows your local record for it: track progress or badge + title, best wave and cards collected.
@@ -533,6 +566,7 @@ Progress stored in the save:
 - Highest wave, career kills/bosses/goldens/runs, total Souls earned, play time
 - Life Souls and life best wave (used for prestige gain)
 - Discovered synergies, evolutions and enemies
+- `cursed_depth` (deepest Cursed Contract wave taken, default 0) and `descent.cursed_seen` (which Cursed Contracts have been offered)
 - Season state per season (`winterfest`, `blood_moon`): runs, gifts, defeated event bosses, cards found, collection claimed, best run, track progress, badge and title (Winterfest keeps its legacy `event_cards_found` list)
 - `tutorial_seen` (the first-run briefing only shows once)
 - Settings, including volumes, shake, damage numbers, fullscreen, auto-restart, low-end mode and the Auto-Pick priority list
@@ -691,12 +725,15 @@ The debug harness is dev-only and only spins up when a capture flag is supplied.
 | `--codex` | Seven-tab Codex render and navigation gate |
 | `--descent` | Four-Act run, boss guard, clear and victory buttons |
 | `--gates` | Gate routes, Contract/Boons, responsive layout (add `--touch` for compact) |
+| `--endless` | Endless Cursed Contracts: wave-50 preview and opt-in, depth scaling, replacement, cap, save round-trip, results/history, wave-50 boss Gate, guest offer/choice handlers |
+| `--arsenal` | v2.5 mechanics: Absolute Zero freeze/shatter, Carpet Bomb bomblets, Breach Volley bolts and shield break, RECKLESS and HARVESTER stat and drop checks |
 | `--contract` | All 10 Contracts, effects and Gate rewards (optional `--contract <id>`) |
 | `--threat` | Threat unlock ladder, clamping and titles |
 | `--daily` | Local Daily seed, route, 1x lock and bank-once rule |
 | `--online` | Live Supabase gate: identity, score submit/best-only/rank, past-Daily rejection, cloud backup + restore, lobby ONLINE panel rendering live data (network required) |
 | `--coop-lobby-gate` | Headless lobby half of the two-process co-op gate (`tests/coop_lobby.ps1`) |
 | `--coop-gate` | Two-process co-op run gate: host/guest enter the arena, snapshots, mirrors, drafts (`--coop-quit` adds the host-quit / guest run-over check; run via `tests/coop_gate.ps1`) |
+| `--coop-endless` | Two-process co-op Cursed Contract gate: host opens the wave-50 Gate, the guest sees the read-only preview, the host's choice is mirrored and the curse lands on both (run via `tests/coop_endless_gate.ps1` / the `coop_endless` suite entry) |
 | `--relay=<url>` | Connect co-op through a relay instead of Supabase directly (also `?relay=` on web, `RNG_RELAY_URL`, or the RELAY URL field in the PARTY CO-OP panel); `tests/coop_relay_gate.ps1` / the `coop_relay` suite entry run the gate through `relay/server.js`; `tests/coop_lag_gate.ps1` / `coop_lag` run it through `tests/_lag_proxy.js` (150 ms each way, WebSockets refused, periodic stalls) |
 | `--treeperf` | Frame-time probe for the skill tree screen (CPU ms per frame when not headless) |
 | `--seedcheck` | Same-seed draft determinism gate |
@@ -809,6 +846,7 @@ Dates are intentionally omitted; each milestone ships when it is readable, stabl
 | **2.0.0** | Living Game (offline) | Save export/import with a checksum and a .bak safety copy; versioned challenge codes; a local Daily archive of past UTC dates and their bests; a LIVING GAME card in the lobby. No account, no server, no network. |
 | **2.1.0** | Deep Constellation | The skill tree grows from 3 branches (72 nodes) to 5 (140 nodes, 1,000+ ranks): Chaos and Descent join Offense, Defense and Utility, each with two keystones. Bulk buy (1x / 5x / Max) and quick branch navigation. The legacy 72 nodes keep their ranks and costs. |
 | **Online** | Online Ladder | Optional Supabase layer: global Today's Daily and All-Time Descent leaderboards, automatic run submission, device-key identity with editable name, cloud save backup/restore, live presence stats and the lobby ONLINE LADDER panel. Local play remains fully offline-capable. |
+| **2.5.0** | The Arsenal | Three evolutions (Absolute Zero, Carpet Bomb, Breach Volley), two pacts (RECKLESS, HARVESTER), Endless Cursed Contracts every 10 waves past 40 (starting wave 50, opt-in, depths 1-3, host-synced in co-op), balance pass, paged Codex evolutions and Cursed Contracts strip, records/HUD/death/profile markers, additive save fields, `--endless` / `--arsenal` / `--coop-endless` harnesses. |
 | **2.4.4** | Records layout fix | The five Descent band cards on the RECORDS pane (Deepest Act, Descent Clears, Top Threat, Daily Best, Contracts) now share one row instead of cascading diagonally down the pane and pushing Recent Runs and Biome Bests off the bottom. `--lobby` asserts the band cards share a row, do not overlap and stay inside the content column. |
 | **2.4.3** | Blood Moon icon fix | The Blood Moon `moon` icon polygon was self-intersecting, so Godot failed to triangulate it and the Blood Moon Blessing card showed only its halo. The crescent is now a simple polygon built from the outer and inner circles' left arcs; `--codex` asserts the polygon has no self-intersections and the suite fails on any `triangulation failed` error. |
 | **2.4.2** | Playtest fixes | Censer counter text matches its runtime; forced-rarity drafts (card Boons, Famine's promise, Head Start) no longer leak higher-rarity event cards; Shrieker pack calls no longer borrow the live boss's summon type; the Codex bestiary paginates so every counter note fits inside its card; evolution flavor and event card value text wrap inside their cards; the event hub's ENTER button forces the season's biome again; Winterfest's record line shows its collection state instead of an empty track. |
@@ -817,6 +855,18 @@ Dates are intentionally omitted; each milestone ships when it is readable, stabl
 | **2.3.1** | Guest link fix | Mid-run reconnect grace (20 s) instead of ending the guest's round on a link hiccup: `RECONNECTING...` strip with countdown, host re-accepts the same guest mid-run, 12 s pausable guest-silence watchdog, poll timeout/cancel retries with channel epochs, idle long-poll while joining, backup-relay switch, lag-aware guest position reconciliation. `tests/coop_lag_gate.ps1` (slow/stalling proxy, WebSockets refused). |
 | **2.3.0** | Party Co-op + Relay | Two-player online co-op on the 9200 x 9200 arena, co-op relay (`relay/server.js`) for school filters, HTTPS long-poll fallback, local room shortcut, shared speed sync. |
 | **2.2.0** | Party Co-op | Two-player online co-op over Supabase Realtime rooms: PARTY CO-OP lobby card (host a room, join by 5-character code, ready up, start), host-authoritative snapshots, partner body and party HUD with link latency, shared XP with per-player card drafts, partner targeting/revives, run-over delivery. Arena doubled to 9200 x 9200 for two. Skill tree screen FPS fix (draw-call batching, repaint only on change). |
+
+### v2.5.0 - The Arsenal
+
+The full v2.5 milestone: three evolutions, two pacts, Endless Cursed Contracts, a balance pass and the verification and docs to back them. Nothing was cut.
+
+- **Three evolutions.** **Absolute Zero** (Frost Rounds x3 + Cryo Nova x2): 4 cold hits within 3 seconds freeze a non-boss zombie for 1.4 seconds (no move, no attack); frozen zombies take +25% damage and shatter on death for 75% of the last hit in a 120 radius, up to 6 targets, with an 8-shatter-per-frame cap. Bosses instead take a 35% slow for 1.5 seconds. Also +1 cryo and +8% slow. **Carpet Bomb** (Explosive Rounds x3 + Cluster Payload x2): every depth-0 explosion scatters 4 delayed bomblets (0.12 second stagger, 45% radius, 28% damage, 85% offset), capped at 10 waiting bomblets; depth-1 blasts still respect `EXPLOSION_MAX_TARGETS`. Also +0.5 explosion power and +1 cluster. **Breach Volley** (AP Rounds x3 + Sunder Rounds x2): each shot becomes 3 bolts in a 5-degree fan at 38% damage, +1 pierce, 85% range and 95% speed; hits mark the target (+15% damage taken for 2 seconds) and break its shield arc for 2.5 seconds. Also +1 pierce and +1 sunder. Railgun keeps its long-line identity and both can be owned.
+- **Two pacts.** **RECKLESS**: +60% damage, +20% fire rate; -40% max HP, -30% healing (heals and regen floored at 20% of normal). **HARVESTER**: +6% Soul drop chance, +1 Soul per drop; -20% damage, -15% max HP. Both show their bonus and cost lines in the next-run briefing. Harvester's drop bonus is additive on the pickup roll and value, so it never double-dips with Soulbound, TYCOON, MIDAS TOUCH or event multipliers; in co-op the drop roll uses the killer's stats.
+- **Endless Cursed Contracts.** From wave 50, every 10th wave (50, 60, 70, ...) ends in a Gate that offers one Cursed Contract. It is always opt-in (the toggle starts on DECLINE), one is active per run (a new one replaces the old) and it stacks with the normal route Contract. Five contracts - Blood Price (enemy damage), Iron Veil (enemy HP), Swarmfall (spawn count), Hunger (healing) and Ember Storm (hazard rate and damage) - scale across depths 1-3 (wave 50/60/70+) and pay a 20-55% Cursed Souls bonus on the end-of-run multiplier. Wave-50+ act bosses open a Gate instead of a second clear. The Daily never offers one. In co-op the host previews and chooses; the guest sees a read-only preview and the host's choice is mirrored.
+- **Records and UI.** RECORDS gains a sixth band card (CURSED DEPTH); the HUD and death screen show the active Cursed Contract; the death screen adds a Cursed Souls bonus row and a Shatter damage source; Profile discovery adds a CURSED DEPTH row; the Codex EVOLUTIONS tab is a paged grid (3x2 wide, 1x3 narrow) for 9 evolutions; the Codex DESCENT tab adds a CURSED CONTRACTS strip (5 cards, seen state, rules, Souls).
+- **Save.** Additive only: `cursed_depth` (default 0) and `descent.cursed_seen` (default `[]`); run history records `cursed_depth` and `cursed_id`. Schema stays version 2; malformed values sanitize to defaults; old saves backfill without losing anything.
+- **Balance pass.** `--weapons` was cleaned up so the audit measures the synthetic build: the dummy ring is stationary and unkillable, chests and spawns are held, the RNG seed and fire cooldown reset each phase, and the Railgun phase uses Hot Load x3 instead of an arbitrary 1400 speed. Flag-only evolution deltas on the same build (two runs, reproducible within ~1%): FROST_BASE 742 dps -> ABSOLUTE_ZERO 879 (+18%); EXPLOSIVE_BASE 2134 -> CARPET_BOMB 2109 (neutral in the ring, where the base blast already saturates the 10-target cap; the bomblets pay off in denser hordes and the card's +0.5 explosion power and +1 cluster are on top); AP_BASE 708 -> BREACH_VOLLEY 931 (+31%); RAILGUN 834 (+18%). Breach Volley's first pass at 52% per bolt measured +80% and was tuned down to 38% so it does not dominate; no existing card, evolution, pact, boss or biome number was changed. `--simlong --seed 7` reaches wave 40 with no AFK failure; `--boss` passes.
+- **Verification.** `--endless`, `--arsenal`, `--coop-endless` join the quick suite; `--meta` asserts the 2.5.0 version truth across the game, docs and site; `--codex`, `--migration`, `--lobby`, `--gates`, `--descent`, `--weapons`, `--simlong`, `--boss`, `--season`, `--eventmoon`, `--smoke` and the quick suite pass. Online Descent submission is untouched (no protocol or snapshot codec changes).
 
 ### v2.4.4 - Records layout fix
 
@@ -1125,8 +1175,9 @@ The original loop: endless waves, XP drafts, Souls, rebirth and the permanent sk
 
 These are the roadmap targets, not shipped features:
 
-- **v2.5 - The Arsenal:** more evolutions, pacts and Cursed Contracts.
 - **v2.6 - Mastery & Polish:** input remapping, layered audio and zero-power badges.
+
+v2.5 - The Arsenal shipped as 2.5.0 (see the release notes above).
 
 The roadmap also sets design rules for every update: no AFK builds, protect wave-20+ performance, readability first, procedural by default, respect old saves, and ship small testable slices.
 

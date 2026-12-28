@@ -97,14 +97,22 @@ func _draw_bodies() -> void:
 		var tint := Color.WHITE
 		if float(z.hit_flash) > 0.0:
 			tint = Color(1.62, 1.62, 1.62)
+		var frozen := float(z.frozen_timer) > 0.0
+		if frozen:
+			tint = tint.lerp(Color(0.62, 0.88, 1.0), 0.55)
 		var q := Art.zombie_quad(rad)
 		draw_texture_rect_region(Art.zombie_atlas, Rect2(pos + wob - Vector2(q, q) * 0.5, Vector2(q, q)), region, tint)
+		if frozen:
+			draw_circle(pos + wob, rad + 2.0, Color(0.55, 0.85, 1.0, 0.26))
+			draw_arc(pos + wob, rad + 3.0, 0.0, TAU, 12, Color(0.82, 0.96, 1.0, 0.85), 2.0)
+		if float(z.breach_timer) > 0.0:
+			draw_arc(pos + wob, rad + 6.0, -0.9, 0.9, 6, Color(1.0, 0.62, 0.42, 0.9), 2.0)
 		# The essentials only: elite marker and shield facing stay readable.
 		if bool(z.elite) and String(z.modifier) != "":
 			var mod: Dictionary = Balance.ELITE_MODIFIERS.get(String(z.modifier), {})
 			var mc := Color(mod.get("color", "#ffcf40"))
 			draw_circle(pos + Vector2(0.0, rad + 9.0), 3.5, Color(mc.r, mc.g, mc.b, 0.9))
-		if float(z.shield_arc) > 0.0:
+		if float(z.shield_arc) > 0.0 and float(z.shield_break_timer) <= 0.0:
 			var facing: Vector2 = z.facing
 			var a0 := facing.angle() - float(z.shield_arc) * 0.5
 			var a1 := facing.angle() + float(z.shield_arc) * 0.5

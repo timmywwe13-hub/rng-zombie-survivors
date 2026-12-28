@@ -785,6 +785,10 @@ func _on_coop_connection_lost() -> void:
 		# The host went away mid-run: bank what was earned and show the screen.
 		if GameState.is_run_active() and not _coop_over_sent:
 			_coop_over_sent = true
+			if gate_overlay != null and is_instance_valid(gate_overlay):
+				gate_overlay.queue_free()
+				gate_overlay = null
+			menu_open = false
 			var results := GameState.end_run()
 			_coop_banner("HOST DISCONNECTED", Color("#ff6b6b"))
 			is_dead = true
@@ -1203,6 +1207,46 @@ func _on_net_event(kind: String, data: Dictionary) -> void:
 				_coop_refresh_link_banner()
 			else:
 				_coop_banner("RECONNECTING...", Color("#ffa94d"))
+		"cursed_offer":
+			_on_cursed_offer(data)
+		"cursed_choice":
+			_on_cursed_choice(data)
+
+
+## GUEST: the host opened an Endless Gate with a Cursed Contract on offer.
+## Show the same bargain read-only while the host decides.
+func _on_cursed_offer(data: Dictionary) -> void:
+	if not _coop_guest:
+		return
+	var offer = data.get("offer", {})
+	if typeof(offer) != TYPE_DICTIONARY or (offer as Dictionary).is_empty():
+		return
+	_cursed_offer = (offer as Dictionary).duplicate(true)
+	if gate_overlay != null and is_instance_valid(gate_overlay):
+		gate_overlay.queue_free()
+		gate_overlay = null
+	menu_open = true
+	gate_overlay = GateOverlayScript.new()
+	overlays.add_child(gate_overlay)
+	gate_overlay.setup_guest_preview(self, _cursed_offer, int(data.get("wave", wave)))
+
+
+## GUEST: the host decided the Cursed Contract. Mirror the choice locally so
+## the guest's HUD, stats and records agree with the host's.
+func _on_cursed_choice(data: Dictionary) -> void:
+	if not _coop_guest:
+		return
+	if gate_overlay != null and is_instance_valid(gate_overlay):
+		gate_overlay.queue_free()
+		gate_overlay = null
+	menu_open = false
+	var accepted := bool(data.get("accepted", false))
+	var offer = data.get("offer", {})
+	if accepted and typeof(offer) == TYPE_DICTIONARY and not (offer as Dictionary).is_empty():
+		GameState.apply_cursed_contract(offer)
+	else:
+		GameState.notification.emit("Cursed Contract declined", Color("#94a3b8"))
+	_cursed_offer = {}
 
 
 ## GUEST: the host rolled three cards for this guest's level-up.
@@ -1286,6 +1330,7 @@ func _on_net_run_over(data: Dictionary) -> void:
 	if gate_overlay != null and is_instance_valid(gate_overlay):
 		gate_overlay.queue_free()
 		gate_overlay = null
+	menu_open = false
 	if victory_overlay != null and is_instance_valid(victory_overlay):
 		victory_overlay.queue_free()
 		victory_overlay = null
@@ -1311,6 +1356,7 @@ func _process(delta: float) -> void:
 	# progress.
 	_tick_downed(delta)
 	_tick_boss_aggro(delta)
+	_tick_carpet(delta)
 	elapsed += delta
 	GameState.run["elapsed"] = elapsed
 	if _coop_host:
@@ -1607,6 +1653,7 @@ func _create_zombie(type_key: String, elite: bool, pos: Vector2, modifier: Strin
 		z.censer_pulse.connect(_on_censer_pulse)
 		z.ring_strike.connect(_on_boss_ring)
 		z.summon_requested.connect(_on_boss_summon)
+		z.shatter_requested.connect(_on_frozen_shatter)
 	z.global_position = pos
 	z.game = self
 	if elite and modifier.is_empty() and wave >= Balance.ELITE_MODIFIER_MIN_WAVE:
@@ -1697,20 +1744,29 @@ func _on_zombie_died(z: Node2D) -> void:
 	var lifesteal := float(GameState.stats.get("lifesteal", 0.0))
 	if lifesteal > 0.0:
 		GameState.heal_player(lifesteal)
+	# v2.5 HARVESTER: Soul drop rolls belong to the survivor who landed the
+	# killing blow, so a party member's pact works on their own kills.
+	var killer_stats: Dictionary = GameState.stats
+	if int(z.last_hitter) > 0:
+		var killer = GameState.player(int(z.last_hitter))
+		if killer != null:
+			killer_stats = killer.stats
+	var drop_chance_add := float(killer_stats.get("soul_drop_chance_add", 0.0))
+	var drop_value_add := float(killer_stats.get("soul_drop_value_add", 0.0))
+	var luck := float(killer_stats.get("luck", 0.0))
 	# Soul pickup from normal/elite kills.
-	var luck := float(GameState.stats.get("luck", 0.0))
-	var soul_chance := Balance.soul_pickup_chance(luck)
+	var soul_chance := Balance.soul_pickup_chance(luck, drop_chance_add)
 	if elite:
 		soul_chance = 1.0
 	if not was_boss and not was_golden and not z.no_souls and sim_rng.randf() < soul_chance:
-		var sv := Balance.soul_pickup_value(wave) * (Balance.ELITE_SOUL_MULT if elite else 1.0)
+		var sv := Balance.soul_pickup_value(wave, drop_value_add) * (Balance.ELITE_SOUL_MULT if elite else 1.0)
 		if elite:
 			sv += GameState.mod("elite_souls_add", 0.0)
 		_spawn_soul(pos + _rand_offset(20.0), sv)
 	# Experience.
 	if was_boss:
 		_drop_xp_pile(pos, z.xp_value, 14, 90.0)
-		_spawn_soul_pile(pos, 10, (5.0 + wave * 0.4) * GameState.mod("boss_souls"))
+		_spawn_soul_pile(pos, 10, (5.0 + wave * 0.4) * GameState.mod("boss_souls") + drop_value_add)
 		_spawn_chest(pos)
 		if gift_run and Seasonal.is_active():
 			_spawn_chest(pos + Vector2(54, 18))
@@ -1723,20 +1779,25 @@ func _on_zombie_died(z: Node2D) -> void:
 		if DescentDatabase.is_act_boss_wave(wave) and wave < 40 and int(GameState.run.get("act", 1)) <= 3:
 			GameState.mark_gate_pending()
 			_boss_gate_queued = true
-		if wave >= 40:
+		var cleared_now := bool(GameState.run.get("cleared", false))
+		if wave >= 40 and not cleared_now:
 			call_deferred("_queue_descent_clear")
+		elif wave >= 50 and cleared_now and DescentDatabase.is_act_boss_wave(wave):
+			# v2.5 Endless: every 10th wave past 40 is a Gate, never a second clear.
+			GameState.mark_gate_pending()
+			_boss_gate_queued = true
 	elif was_golden:
 		_drop_xp_pile(pos, z.xp_value, 12, 80.0)
-		_spawn_soul_pile(pos, 12, 6.0 + wave * 0.5)
+		_spawn_soul_pile(pos, 12, 6.0 + wave * 0.5 + drop_value_add)
 		GameState.run["souls_live"] = float(GameState.run.get("souls_live", 0.0)) + GameState.mod("golden_souls_add", 0.0)
 		GameState.notification.emit("GOLDEN ZOMBIE CAUGHT! Big rewards!", Color("#ffd43b"))
 		AudioManager.play("legendary")
 	else:
 		_drop_xp(pos, z.xp_value)
 		if elite and sim_rng.randf() < 0.5:
-			_spawn_soul(pos + _rand_offset(24.0), Balance.soul_pickup_value(wave) * 2.0)
+			_spawn_soul(pos + _rand_offset(24.0), Balance.soul_pickup_value(wave, drop_value_add) * 2.0)
 		# v2.1: the Chaos branch multiplies the chest roll (capped alive below).
-		if not elite and sim_rng.randf() < (Balance.CHEST_DROP_CHANCE + luck * 0.0004) * GameState.mod("chest_chance") * (1.0 + float(GameState.stats.get("chest_chance_pct", 0.0))):
+		if not elite and sim_rng.randf() < (Balance.CHEST_DROP_CHANCE + luck * 0.0004) * GameState.mod("chest_chance") * (1.0 + float(killer_stats.get("chest_chance_pct", 0.0))):
 			_spawn_chest(pos)
 	# Particles + sound.
 	var col := Balance.type_color(type_key)
@@ -1764,27 +1825,60 @@ func _on_zombie_died(z: Node2D) -> void:
 # v1.9 GATE / CLEAR FLOW
 # ---------------------------------------------------------------------------
 var _gate_options: Array = []
+## v2.5: the Cursed Contract rolled for the current Endless Gate ({} when none).
+var _cursed_offer: Dictionary = {}
+## v2.5 Carpet Bomb: delayed bomblets waiting to detonate.
+var _carpet_queue: Array = []
+## v2.5 Absolute Zero: per-frame shatter budget so a chain of frozen deaths
+## cannot cascade into an unbounded number of blasts in one frame.
+var _shatter_frame := -1
+var _shatter_count := 0
 
-func _open_gate() -> void:
+func _open_gate(keep_cursed: bool = false) -> void:
 	if gate_overlay != null or death_open or not GameState.is_run_active():
 		return
 	var daily := bool(GameState.run.get("daily", false))
 	if daily:
 		var route := GameState.next_daily_gate()
 		_gate_options = [route.duplicate(true)] if not route.is_empty() else []
+		_cursed_offer = {}
 	else:
 		_gate_options = _build_gate_options()
+		if not keep_cursed:
+			_cursed_offer = _build_cursed_offer()
 	if _gate_options.is_empty():
+		_cursed_offer = {}
 		return
 	wave_advance_pending = false
 	menu_open = true
-	get_tree().paused = true
+	if _coop_host:
+		# Co-op: the guest is still playing, so the world keeps running and the
+		# network keeps ticking while the host picks a road.
+		Engine.time_scale = current_speed * 0.55
+	else:
+		get_tree().paused = true
 	gate_overlay = GateOverlayScript.new()
 	overlays.add_child(gate_overlay)
-	gate_overlay.setup(self, _gate_options, daily, GameState.auto_gate and not daily)
+	gate_overlay.setup(self, _gate_options, daily, GameState.auto_gate and not daily, _cursed_offer)
 	gate_overlay.route_chosen.connect(_on_gate_chosen)
 	gate_overlay.reroll_requested.connect(_on_gate_reroll)
+	if _coop_host and not _cursed_offer.is_empty():
+		Net.send_event("cursed_offer", {"offer": _cursed_offer.duplicate(true), "wave": wave})
 	AudioManager.play("legendary", 0.85)
+
+## v2.5: roll the Cursed Contract offered at this Gate. Only Endless Gates on
+## waves 50, 60, 70, ... offer one; the active curse is never re-offered.
+func _build_cursed_offer() -> Dictionary:
+	if bool(GameState.run.get("daily", false)):
+		return {}
+	var w := int(GameState.run.get("wave", wave))
+	if not DescentDatabase.is_cursed_gate_wave(w):
+		return {}
+	var active := String((GameState.run.get("cursed_contract", {}) as Dictionary).get("id", ""))
+	var offer := DescentDatabase.cursed_offer(w, active, GameState.draft_rng)
+	if not offer.is_empty():
+		GameState.think_cursed_seen(String(offer.get("id", "")))
+	return offer
 
 ## v2.1 Descent branch: spend a route reroll to rebuild the three Gate offers.
 ## The draft_rng keeps rolling forward, so a rerolled Gate is a fresh draw,
@@ -1800,7 +1894,7 @@ func _on_gate_reroll() -> void:
 		gate_overlay.queue_free()
 		gate_overlay = null
 	menu_open = false
-	_open_gate()
+	_open_gate(true)
 
 func _build_gate_options() -> Array:
 	var gates := int(GameState.run.get("gate_index", 0))
@@ -1881,6 +1975,12 @@ func _gate_option(biome: String, contract_id: String, risk: int, rng: RandomNumb
 	}
 
 func _on_gate_chosen(index: int) -> void:
+	var cursed_ok := gate_overlay != null and is_instance_valid(gate_overlay) and bool(gate_overlay.cursed_accepted)
+	_commit_gate_choice(index, cursed_ok)
+
+## v2.5: split out so the harness and the co-op guest path can commit a choice
+## with an explicit Cursed Contract decision.
+func _commit_gate_choice(index: int, cursed_accepted: bool) -> void:
 	if index < 0 or index >= _gate_options.size() or not GameState.is_run_active():
 		return
 	var option: Dictionary = _gate_options[index]
@@ -1888,7 +1988,10 @@ func _on_gate_chosen(index: int) -> void:
 		gate_overlay.queue_free()
 		gate_overlay = null
 	menu_open = false
-	get_tree().paused = false
+	if _coop_host:
+		Engine.time_scale = current_speed
+	else:
+		get_tree().paused = false
 	var old_biome := String(GameState.run.get("biome", ""))
 	var new_biome := String(option.get("biome", old_biome))
 	# v1.9.1: hold a stable reference to the Boon. apply_boon() erases the
@@ -1906,6 +2009,15 @@ func _on_gate_chosen(index: int) -> void:
 	if String(boon.get("id", "")) == "card_rare":
 		_gate_promise_taken()
 	GameState.apply_gate_choice(new_biome, String(option.get("contract", "")), boon)
+	if cursed_accepted and not _cursed_offer.is_empty():
+		GameState.apply_cursed_contract(_cursed_offer)
+	if _coop_host:
+		Net.send_event("cursed_choice", {
+			"accepted": cursed_accepted,
+			"offer": _cursed_offer.duplicate(true),
+			"wave": int(GameState.run.get("wave", wave)),
+		})
+	_cursed_offer = {}
 	if new_biome != old_biome:
 		arena.apply_biome(new_biome)
 		if hazards != null:
@@ -2466,7 +2578,16 @@ func _on_player_fire(origin: Vector2, directions: Array, stats: Dictionary, owne
 		return
 	if bullets.size() >= _bullet_cap():
 		return
-	for dir in directions:
+	var dirs: Array = directions
+	if bool(stats.get("evolve_breach_volley", false)):
+		# v2.5 Breach Volley: every shot fans into a tight three-bolt volley.
+		dirs = []
+		for dir in directions:
+			var base := (dir as Vector2).angle()
+			for i in Balance.BREACH_VOLLEY_BOLTS:
+				var off := (float(i) - float(Balance.BREACH_VOLLEY_BOLTS - 1) * 0.5) * deg_to_rad(Balance.BREACH_SPREAD_DEGREES)
+				dirs.append(Vector2.from_angle(base + off))
+	for dir in dirs:
 		if bullets.size() >= _bullet_cap():
 			break
 		var b: Node2D
@@ -2527,7 +2648,7 @@ func _on_damage_expired(d: Node2D) -> void:
 	if not damage_pool.has(d):
 		damage_pool.append(d)
 
-func explode_at(pos: Vector2, radius: float, damage: float, exclude: Node2D = null, depth: int = 0) -> void:
+func explode_at(pos: Vector2, radius: float, damage: float, exclude: Node2D = null, depth: int = 0, carpet: bool = false) -> void:
 	var inferno := bool(GameState.stats.get("evolve_inferno", false))
 	if inferno:
 		radius *= 1.25
@@ -2544,6 +2665,67 @@ func explode_at(pos: Vector2, radius: float, damage: float, exclude: Node2D = nu
 			angle += (sim_rng.randf_range(-0.25, 0.25) if sim_rng != null else randf_range(-0.25, 0.25))
 			var off := Vector2.from_angle(angle) * radius * 0.48
 			explode_at(pos + off, radius * 0.55, damage * 0.48, exclude, 1)
+		if carpet:
+			_queue_carpet(pos, radius, damage)
+
+## v2.5 Carpet Bomb: each depth-0 explosion queues delayed bomblets across the
+## blast area. The queue is capped so a dense wave cannot snowball into an
+## unbounded number of pending blasts.
+func _queue_carpet(pos: Vector2, radius: float, damage: float) -> void:
+	var room := Balance.CARPET_MAX_ACTIVE - _carpet_queue.size()
+	if room <= 0:
+		return
+	var count := mini(Balance.CARPET_BOMBLETS, room)
+	for i in count:
+		var angle := TAU * float(i) / float(Balance.CARPET_BOMBLETS)
+		angle += (sim_rng.randf_range(-0.2, 0.2) if sim_rng != null else randf_range(-0.2, 0.2))
+		var off := Vector2.from_angle(angle) * radius * Balance.CARPET_OFFSET_FRACTION
+		_carpet_queue.append({
+			"pos": pos + off,
+			"radius": radius * Balance.CARPET_RADIUS_FRACTION,
+			"damage": damage * Balance.CARPET_DAMAGE_FRACTION,
+			"delay": Balance.CARPET_DELAY_STEP * float(i + 1),
+		})
+
+func _tick_carpet(delta: float) -> void:
+	if _carpet_queue.is_empty():
+		return
+	var i := _carpet_queue.size() - 1
+	while i >= 0:
+		var c: Dictionary = _carpet_queue[i]
+		c["delay"] = float(c.delay) - delta
+		if float(c.delay) <= 0.0:
+			_carpet_queue.remove_at(i)
+			explode_at(c.pos, float(c.radius), float(c.damage), null, 1)
+		i -= 1
+
+## v2.5 Absolute Zero: a frozen zombie that dies shatters, dealing a fraction
+## of the killing hit to nearby bodies. Capped per frame and per target.
+func _on_frozen_shatter(pos: Vector2, damage: float, by_id: int) -> void:
+	var frame := Engine.get_physics_frames()
+	if frame != _shatter_frame:
+		_shatter_frame = frame
+		_shatter_count = 0
+	if _shatter_count >= Balance.ABSOLUTE_ZERO_SHATTER_FRAME_CAP:
+		return
+	_shatter_count += 1
+	var amount := maxf(1.0, damage * Balance.ABSOLUTE_ZERO_SHATTER_FRACTION)
+	fx.ring(pos, Color(0.65, 0.9, 1.0, 0.75), Balance.ABSOLUTE_ZERO_SHATTER_RADIUS, 0.28, 3.0)
+	fx.burst(pos, Color("#a5d8ff"), 8, 170.0)
+	AudioManager.play("explosion", randf_range(1.35, 1.55), -11.0)
+	var targets: Array = []
+	grid.query_circle_into(pos, Balance.ABSOLUTE_ZERO_SHATTER_RADIUS, targets)
+	var hit := 0
+	for z in targets:
+		if hit >= Balance.ABSOLUTE_ZERO_SHATTER_MAX_TARGETS:
+			break
+		if z == null or not is_instance_valid(z) or not z.alive or not bool(z.targetable):
+			continue
+		hit += 1
+		var dir := Vector2.ZERO
+		if z.global_position.distance_squared_to(pos) > 0.01:
+			dir = (z.global_position - pos).normalized()
+		z.take_damage(amount, false, dir, 70.0, "shatter", by_id)
 
 func try_chain(from_z: Node2D, damage: float, exclude: Array) -> void:
 	# Deterministic proc: every Nth weapon hit calls one chain. No hidden roll.

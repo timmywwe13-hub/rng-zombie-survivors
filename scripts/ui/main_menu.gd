@@ -1385,6 +1385,15 @@ func _draw_side_panel(vp: Vector2) -> void:
 	y += 22.0
 	_side_row("PACT", String(b.get("pact_name", "NONE")) if not String(b.get("pact", "")).is_empty() else "NONE", px, pw, y, XMAS_ICE)
 	y += 22.0
+	if not String(b.get("pact", "")).is_empty():
+		# v2.5: the briefing spells out what the selected pact gives and costs.
+		var pact_col := Color(String(b.get("pact_color", "#ffffff")))
+		UiKit.draw_text(self, String(b.get("pact_bonus", "")), Vector2(px, y), 8, pact_col.lightened(0.25),
+			HORIZONTAL_ALIGNMENT_LEFT, pw)
+		y += 12.0
+		UiKit.draw_text(self, String(b.get("pact_cost", "")), Vector2(px, y), 8, Color(0.86, 0.56, 0.56),
+			HORIZONTAL_ALIGNMENT_LEFT, pw)
+		y += 14.0
 	_side_row("FIRST BOSS", String(b.get("first_boss", "ALPHA BRUTE")), px, pw, y, XMAS_RED)
 	y += 22.0
 	_side_row("START", "LV %d  ·  WAVE %d" % [int(b.get("start_level", 1)), int(b.get("start_wave", 1))], px, pw, y,
@@ -1553,14 +1562,15 @@ func _draw_prep_body(vp: Vector2) -> void:
 	var frac: float = clampf(float(goal.get("value", 0)) / maxf(1.0, float(goal.get("target", 1))), 0.0, 1.0)
 	UiKit.draw_progress(self, Rect2(x + avail - 86.0, ny + 18.0, 86.0, 5), frac, XMAS_GOLD, XMAS_PINE, 3)
 
-## v2.4.4: the five Descent band cards share one row. The draw loop used to
+## v2.4.4: the Descent band cards share one row. The draw loop used to
 ## advance y inside the loop, so each card stepped down and right into a
 ## diagonal staircase and pushed RECENT RUNS and BIOME BESTS off the pane.
+## v2.5: six cards (CURSED DEPTH joins the band).
 func _records_band_rects(x: float, avail: float, y: float) -> Array:
 	var band_gap := 8.0
-	var band_w := (avail - band_gap * 4.0) / 5.0
+	var band_w := (avail - band_gap * 5.0) / 6.0
 	var out: Array = []
-	for i in 5:
+	for i in 6:
 		out.append(Rect2(x + i * (band_w + band_gap), y, band_w, 48.0))
 	return out
 
@@ -1593,10 +1603,12 @@ func _draw_records_body(vp: Vector2) -> void:
 	var daily_text := "-"
 	if String(daily.get("date", "")) == DailyRun.today() and int(daily.get("attempts", 0)) > 0:
 		daily_text = "CLEAR" if bool(daily.get("best_cleared", false)) else "WAVE %d" % int(daily.get("best_wave", 0))
+	var cursed_depth := int(SaveManager.data.get("cursed_depth", 0))
 	var band := [
 		["DEEPEST ACT", ("ACT %d" % int(descent.get("deepest_act", 0))) if int(descent.get("deepest_act", 0)) > 0 else "-", XMAS_GREEN],
 		["DESCENT CLEARS", str(int(descent.get("clears", 0))), XMAS_GOLD],
 		["TOP THREAT", ("T%d" % int(descent.get("threat_cleared", -1))) if int(descent.get("threat_cleared", -1)) >= 0 else "-", XMAS_RED],
+		["CURSED DEPTH", ("WAVE %d" % cursed_depth) if cursed_depth > 0 else "-", Color("#ff8787")],
 		["DAILY BEST", daily_text, XMAS_ICE],
 		["CONTRACTS", "%d / %d" % [(descent.get("contracts_seen", []) as Array).size(), DescentDatabase.CONTRACTS.size()], XMAS_RED],
 	]
@@ -1643,8 +1655,19 @@ func _draw_records_body(vp: Vector2) -> void:
 			Vector2(rr.position.x + 304, rr.position.y + 17), 8, XMAS_RED)
 		UiKit.draw_text(self, "A%d  T%d" % [int(entry.get("act", 1)), int(entry.get("threat", 0))],
 			Vector2(rr.position.x + 356, rr.position.y + 17), 8, Color(0.70, 0.56, 0.92))
-		if bool(entry.get("daily", false)):
-			UiKit.draw_text(self, "D", Vector2(rr.position.x + 414, rr.position.y + 17), 8, XMAS_ICE)
+		var daily_mark := bool(entry.get("daily", false))
+		var cursed_wave := int(entry.get("cursed_depth", 0))
+		if avail >= 560.0:
+			if daily_mark:
+				UiKit.draw_text(self, "D", Vector2(rr.position.x + 414, rr.position.y + 17), 8, XMAS_ICE)
+			if cursed_wave > 0:
+				UiKit.draw_text(self, "C%d" % cursed_wave, Vector2(rr.position.x + 440, rr.position.y + 17), 8, Color("#ff8787"))
+		elif daily_mark or cursed_wave > 0:
+			var mark := "D" if daily_mark else ""
+			if cursed_wave > 0:
+				mark += "C%d" % cursed_wave
+			UiKit.draw_text(self, mark, Vector2(rr.position.x + 414, rr.position.y + 17), 8,
+				XMAS_ICE if daily_mark else Color("#ff8787"))
 		UiKit.draw_text_right(self, _biome_label(String(entry.get("biome", ""))),
 			Vector2(rr.end.x - 10.0, rr.position.y + 17), 8, Color(0.44, 0.70, 0.58))
 	_draw_biome_bests(x, avail, ry + limit * row_h + 18.0)

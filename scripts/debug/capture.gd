@@ -108,6 +108,12 @@ func _ready() -> void:
 	if "--gates" in OS.get_cmdline_user_args():
 		call_deferred("_gates")
 		return
+	if "--endless" in OS.get_cmdline_user_args():
+		call_deferred("_endless")
+		return
+	if "--arsenal" in OS.get_cmdline_user_args():
+		call_deferred("_arsenal")
+		return
 	if "--descent" in OS.get_cmdline_user_args():
 		call_deferred("_descent")
 		return
@@ -147,7 +153,7 @@ func _ready() -> void:
 	if "--smoke" in OS.get_cmdline_user_args():
 		call_deferred("_smoke")
 		return
-	if "--coop-gate" in OS.get_cmdline_user_args():
+	if "--coop-gate" in OS.get_cmdline_user_args() or "--coop-endless" in OS.get_cmdline_user_args():
 		call_deferred("_coop_gate")
 		return
 	if "--combat" in OS.get_cmdline_user_args():
@@ -667,18 +673,52 @@ func _codex() -> void:
 		fail.append("bestiary_page_back_%d" % int(c._bestiary_page))
 	c._set_tab(1)
 	await _frames(2)
+	# v2.5: nine evolutions live in a paged grid (3x2 wide, 1x3 on a phone).
 	var evo_ids: Array = UpgradeDatabase.evolution_ids()
-	var evo_w: float = (body.size.x - 16.0 * float(evo_ids.size() - 1)) / float(maxi(1, evo_ids.size()))
-	var evo_h: float = minf(340.0, body.size.y - 34.0)
-	var evo_k: float = clampf(evo_h / 340.0, 0.62, 1.0)
-	for id in evo_ids:
-		var flavor := String(UpgradeDatabase.get_upgrade(String(id)).get("flavor", ""))
-		var flavor_h := ThemeDB.fallback_font.get_multiline_string_size(flavor, HORIZONTAL_ALIGNMENT_CENTER, evo_w - 24.0, 8).y
-		if flavor_h > 38.0 * evo_k + 0.5:
-			fail.append("evolution_flavor_overflow_%s_%.1f" % [String(id), flavor_h])
-		var effect_h := ThemeDB.fallback_font.get_multiline_string_size(c._evolution_effect_text(String(id)), HORIZONTAL_ALIGNMENT_LEFT, evo_w - 32.0, 8).y
-		if effect_h > 30.0 * evo_k + 0.5:
-			fail.append("evolution_effect_overflow_%s_%.1f" % [String(id), effect_h])
+	if evo_ids.size() != 9:
+		fail.append("evolution_count_%d" % evo_ids.size())
+	var evo_pages: int = c._evolution_page_count(body)
+	var evo_cols: int = c._evolution_cols(body)
+	var evo_rows: int = c._evolution_rows(body)
+	if evo_pages * evo_cols * evo_rows < evo_ids.size():
+		fail.append("evolution_pages_%d_%d_%d" % [evo_pages, evo_cols, evo_rows])
+	var seen_evo: Dictionary = {}
+	for page in evo_pages:
+		c._evo_page = page
+		var evo_cards: Array = c._evolution_card_rects(body)
+		for entry in evo_cards:
+			var id := String(entry.id)
+			var r: Rect2 = entry.rect
+			seen_evo[id] = true
+			if r.position.x < body.position.x - 0.5 or r.end.x > body.end.x + 0.5 \
+					or r.position.y < body.position.y - 0.5 or r.end.y > body.end.y + 0.5:
+				fail.append("evolution_card_outside_%s" % id)
+			var compact := r.size.y < 140.0
+			var pad := 12.0
+			var icon_r := 15.0 if compact else 19.0
+			var tx := r.position.x + pad + icon_r + 2.0 + icon_r + 8.0
+			var tw := r.end.x - tx - pad
+			var flavor := String(UpgradeDatabase.get_upgrade(id).get("flavor", ""))
+			var flavor_h := ThemeDB.fallback_font.get_multiline_string_size(flavor, HORIZONTAL_ALIGNMENT_LEFT, tw, 7).y
+			var flavor_limit := (62.0 - 39.0) if compact else (84.0 - 50.0)
+			if flavor_h > flavor_limit + 0.5:
+				fail.append("evolution_flavor_overflow_%s_%.1f" % [id, flavor_h])
+			var effect_h := ThemeDB.fallback_font.get_multiline_string_size(c._evolution_effect_text(id), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - pad * 2.0, 7).y
+			var effect_limit := (r.size.y - (88.0 if compact else 133.0)) + 0.5
+			if effect_h > effect_limit:
+				fail.append("evolution_effect_overflow_%s_%.1f_%.1f" % [id, effect_h, effect_limit])
+	if seen_evo.size() != evo_ids.size():
+		fail.append("evolution_pages_missing_%d" % seen_evo.size())
+	c._evo_page = 0
+	if evo_pages > 1:
+		c._evolution_turn(1)
+		if int(c._evo_page) != 1:
+			fail.append("evolution_page_turn_%d" % int(c._evo_page))
+		c._evolution_turn(-1)
+		if int(c._evo_page) != 0:
+			fail.append("evolution_page_back_%d" % int(c._evo_page))
+	if DescentDatabase.CURSED_CONTRACTS.size() != 5:
+		fail.append("cursed_contract_count_%d" % DescentDatabase.CURSED_CONTRACTS.size())
 	for sid in Seasonal.season_ids():
 		var season_id := String(sid)
 		var ev_w: float = (body.size.x - 10.0 * 2.0) / 3.0
@@ -810,6 +850,64 @@ func _migration() -> void:
 		if absf(float(loaded2.get("souls", 0.0)) - 1234.0) > 0.01:
 			fail.append("v231_souls_lost")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(v231_path))
+	# v2.5: an old save without cursed_depth backfills to 0; a v2.5 save keeps
+	# its depth and cursed_seen; malformed values sanitize to 0 / [].
+	if int(loaded.get("cursed_depth", -1)) != 0:
+		fail.append("cursed_depth_backfill_%s" % str(loaded.get("cursed_depth", null)))
+	if not (loaded.get("descent", {}).get("cursed_seen", [1]) as Array).is_empty():
+		fail.append("cursed_seen_backfill")
+	var v25_path := "user://rng_migration_v25_test.json"
+	var v25 := {
+		"version": 2,
+		"souls": 500.0,
+		"cursed_depth": 60,
+		"run_history": [{"wave": 62, "souls": 900, "biome": "frostline", "cursed_depth": 60, "cursed_id": "ember_storm"}],
+		"descent": {"deepest_act": 5, "cleared": true, "cursed_seen": ["ember_storm", "bogus_curse"]},
+	}
+	var f3 := FileAccess.open(v25_path, FileAccess.WRITE)
+	if f3 == null:
+		fail.append("v25_could_not_write")
+	else:
+		f3.store_string(JSON.stringify(v25))
+		f3.close()
+		var old_file3 := SaveManager.save_file
+		SaveManager.save_file = v25_path
+		var loaded3: Dictionary = SaveManager._load_or_default()
+		SaveManager.save_file = old_file3
+		if int(loaded3.get("cursed_depth", 0)) != 60:
+			fail.append("v25_cursed_depth_lost")
+		var h3: Array = loaded3.get("run_history", [])
+		if h3.is_empty() or int(h3[0].get("cursed_depth", 0)) != 60 or String(h3[0].get("cursed_id", "")) != "ember_storm":
+			fail.append("v25_history_cursed_lost")
+		var seen3: Array = loaded3.get("descent", {}).get("cursed_seen", [])
+		if seen3 != ["ember_storm"]:
+			fail.append("v25_cursed_seen_%s" % str(seen3))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(v25_path))
+	var bad_path := "user://rng_migration_bad_cursed_test.json"
+	var bad := {
+		"version": 2,
+		"cursed_depth": "abc",
+		"descent": {"cursed_seen": "nope"},
+		"run_history": [{"wave": 5, "cursed_depth": -9, "cursed_id": "nope"}],
+	}
+	var f4 := FileAccess.open(bad_path, FileAccess.WRITE)
+	if f4 == null:
+		fail.append("bad_cursed_could_not_write")
+	else:
+		f4.store_string(JSON.stringify(bad))
+		f4.close()
+		var old_file4 := SaveManager.save_file
+		SaveManager.save_file = bad_path
+		var loaded4: Dictionary = SaveManager._load_or_default()
+		SaveManager.save_file = old_file4
+		if int(loaded4.get("cursed_depth", -1)) != 0:
+			fail.append("bad_cursed_depth_%s" % str(loaded4.get("cursed_depth", null)))
+		if not (loaded4.get("descent", {}).get("cursed_seen", [1]) as Array).is_empty():
+			fail.append("bad_cursed_seen")
+		var h4: Array = loaded4.get("run_history", [])
+		if h4.is_empty() or int(h4[0].get("cursed_depth", -1)) != 0 or not String(h4[0].get("cursed_id", "x")).is_empty():
+			fail.append("bad_history_cursed")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(bad_path))
 	print("MIGRATION_RESULT fail=%s version=%d descent=%s" % [str(fail), int(loaded.get("version", 0)),
 		str(descent.keys())])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -1338,6 +1436,36 @@ func _meta() -> void:
 	print("META_PACT_PERSIST active=%s once=%s" % [GameState.selected_pact(), str(pact_ok)])
 	if not pact_ok:
 		fail = "pact doubled or lost"
+	# v2.5: six pacts, and the two new ones apply their bonus and cost once.
+	var pact_ids: Array = PactDatabase.all_ids()
+	print("META_PACTS count=%d ids=%s" % [pact_ids.size(), str(pact_ids)])
+	if pact_ids.size() != 6:
+		fail = "pact count %d" % pact_ids.size()
+	for pid in ["pact_reckless", "pact_harvester"]:
+		var pdef: Dictionary = PactDatabase.get_pact(pid)
+		if pdef.is_empty() or String(pdef.get("bonus", "")).is_empty() or String(pdef.get("cost", "")).is_empty():
+			fail = "missing pact %s" % pid
+	var base_stats := GameState.compute_stats_for({}, {}, "")
+	var reckless := GameState.compute_stats_for({}, {}, "pact_reckless")
+	var reckless_ok := is_equal_approx(float(reckless.damage), float(base_stats.damage) * 1.60) \
+		and is_equal_approx(float(reckless.fire_rate), float(base_stats.fire_rate) * 1.20) \
+		and is_equal_approx(float(reckless.max_hp), round(float(base_stats.max_hp) * 0.60)) \
+		and is_equal_approx(float(reckless.healing_mult), 0.70)
+	var harvester := GameState.compute_stats_for({}, {}, "pact_harvester")
+	var harvester_ok := is_equal_approx(float(harvester.soul_drop_chance_add), 0.06) \
+		and is_equal_approx(float(harvester.soul_drop_value_add), 1.0) \
+		and is_equal_approx(float(harvester.damage), float(base_stats.damage) * 0.80) \
+		and is_equal_approx(float(harvester.max_hp), round(float(base_stats.max_hp) * 0.85)) \
+		and is_equal_approx(float(harvester.soul_gain), float(base_stats.soul_gain))
+	print("META_PACT_V25 reckless=%s harvester=%s" % [str(reckless_ok), str(harvester_ok)])
+	if not reckless_ok:
+		fail = "reckless pact effects"
+	if not harvester_ok:
+		fail = "harvester pact effects"
+	if not is_equal_approx(Balance.soul_pickup_chance(0.0, 0.06), Balance.SOUL_PICKUP_CHANCE + 0.06):
+		fail = "harvester drop chance"
+	if Balance.soul_pickup_value(10, 1.0) != Balance.soul_pickup_value(10) + 1:
+		fail = "harvester drop value"
 	GameState.set_pact("")
 	if fail.is_empty() and not version_fail.is_empty():
 		fail = "version truth: %s" % version_fail
@@ -1558,8 +1686,8 @@ func _lobby() -> void:
 	# column. The draw loop used to advance y inside the loop, so the cards
 	# cascaded diagonally and pushed RECENT RUNS / BIOME BESTS off the pane.
 	var band_rects: Array = menu.call("_records_band_rects", float(menu._content_x), float(menu._content_w), 224.0)
-	if band_rects.size() != 5:
-		fail = "records band has %d cards, expected 5" % band_rects.size()
+	if band_rects.size() != 6:
+		fail = "records band has %d cards, expected 6" % band_rects.size()
 	else:
 		var band_y := (band_rects[0] as Rect2).position.y
 		for i in band_rects.size():
@@ -1647,6 +1775,19 @@ func _lobby() -> void:
 	var briefing := GameState.next_run_briefing()
 	if briefing.is_empty() or not briefing.has("goal"):
 		fail = "briefing is empty"
+	# v2.5: the briefing spells out the selected pact's bonus and cost.
+	var saved_pact := GameState.selected_pact()
+	var saved_rebirth_count := int(SaveManager.data.get("rebirth_count", 0))
+	SaveManager.data["rebirth_count"] = maxi(1, saved_rebirth_count)
+	GameState.set_pact("pact_reckless")
+	var pact_brief := GameState.next_run_briefing()
+	if String(pact_brief.get("pact_name", "")) != "RECKLESS" \
+			or String(pact_brief.get("pact_bonus", "")) != "+60% damage, +20% fire rate" \
+			or String(pact_brief.get("pact_cost", "")) != "-40% max HP, -30% healing":
+		fail = "briefing pact bonus/cost"
+	GameState.set_pact(saved_pact)
+	SaveManager.data["rebirth_count"] = saved_rebirth_count
+	GameState.stats = GameState.compute_stats()
 	# The lobby's START line and the run must agree on the starting wave. This
 	# covers Fast Forward (skill tree) and Fast Start (rebirth): the run used to
 	# begin on wave 1 here while the lobby promised a deeper wave.
@@ -2267,6 +2408,578 @@ func _downed() -> void:
 
 ## v1.9 Gate contract: three distinct routes, a safe road, risk bands, and the
 ## state transition into Act II. Then a second Gate carries a Contract.
+## v2.5 The Arsenal: deterministic mechanics checks for the three evolutions
+## and the two pacts, independent of DPS sampling.
+func _arsenal() -> void:
+	var fail: Array = []
+	var saved: Dictionary = SaveManager.data.duplicate(true)
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	await _frames(35)
+	var game := get_tree().current_scene
+	GameState.auto_gate = false
+	SaveManager.data.unlocked["auto_pick"] = true
+	SaveManager.data.settings["auto_pick"] = true
+	await _frames(20)
+	while game.menu_open:
+		await get_tree().process_frame
+	game.player.invincible_timer = 1.0e9
+	game.player.external_move_enabled = true
+	game.player.external_move = Vector2.ZERO
+	GameState.run["xp"] = 0.0
+	GameState.run["xp_to_next"] = 1.0e12
+	game.offer_queue.clear()
+	for z in game.zombies.duplicate():
+		if z != null and is_instance_valid(z):
+			z.alive = false
+			z.visible = false
+			z.set_physics_process(false)
+	game.zombies.clear()
+	game.pending_spawns = 0
+	game.spawn_timer = 9999.0
+	await _frames(2)
+	var base_pos: Vector2 = game.player.global_position
+	# --- Absolute Zero: chill -> freeze -> vuln -> shatter ----------------
+	var z_a: Node2D = game._create_zombie("walker", false, base_pos + Vector2(140, 0))
+	var z_b: Node2D = game._create_zombie("walker", false, base_pos + Vector2(200, 0))
+	for z in [z_a, z_b]:
+		z.max_hp = 100000.0
+		z.hp = 100000.0
+		z.contact_damage = 0.0
+		z.speed = 0.0
+	var z_w: Node2D = game._create_zombie("walker", false, base_pos + Vector2(0, -140))
+	z_w.max_hp = 100000.0
+	z_w.hp = 100000.0
+	z_w.contact_damage = 0.0
+	z_w.speed = 0.0
+	var boss: Node2D = game._create_zombie("boss", false, base_pos + Vector2(-400, 0))
+	boss.max_hp = 1000000.0
+	boss.hp = 1000000.0
+	boss.contact_damage = 0.0
+	boss.set_physics_process(false)
+	await _frames(10)
+	# Three cold hits do not freeze; the fourth does.
+	for i in 3:
+		z_a.apply_cold(0.3, 3.0, true)
+	if z_a.frozen_timer > 0.0:
+		fail.append("froze_before_4_stacks")
+	z_a.apply_cold(0.3, 3.0, true)
+	if z_a.frozen_timer <= 0.0:
+		fail.append("not_frozen_at_4_stacks")
+	if not is_equal_approx(z_a.effective_speed(), 0.0):
+		fail.append("frozen_still_moves_%.1f" % z_a.effective_speed())
+	# Frozen takes +25% damage.
+	var hp_before: float = float(z_a.hp)
+	z_a.take_damage(100.0, false, Vector2.RIGHT, 0.0, "bullet", 1)
+	var dealt_frozen: float = hp_before - float(z_a.hp)
+	if not is_equal_approx(dealt_frozen, 125.0):
+		fail.append("frozen_vuln_%.1f" % dealt_frozen)
+	# The chill window resets: 3 stacks, let it lapse, one more hit is only 1.
+	for i in 3:
+		z_w.apply_cold(0.3, 3.0, true)
+	z_w.chill_timer = 0.02
+	await get_tree().create_timer(0.2, true).timeout
+	z_w.apply_cold(0.3, 3.0, true)
+	if z_w.frozen_timer > 0.0:
+		fail.append("chill_window_not_reset")
+	# Bosses never freeze; they take the deep chill slow instead.
+	for i in 4:
+		boss.apply_cold(0.3, 3.0, true)
+	if boss.frozen_timer > 0.0:
+		fail.append("boss_froze")
+	if boss.slow_timer <= 0.0 or boss.slow_amount < Balance.ABSOLUTE_ZERO_BOSS_SLOW - 0.001:
+		fail.append("boss_deep_chill_%.2f_%.2f" % [boss.slow_amount, boss.slow_timer])
+	# Frozen death shatters: 75% of the killing hit to nearby bodies.
+	z_a.max_hp = 50.0
+	z_a.hp = 50.0
+	z_a.frozen_timer = 1.0
+	game.grid.rebuild(game.zombies)
+	GameState.flush_damage()
+	var shatter_before := float((GameState.run.get("damage_by", {}) as Dictionary).get("shatter", 0.0))
+	z_a.take_damage(50.0, false, Vector2.RIGHT, 0.0, "bullet", 1)
+	GameState.flush_damage()
+	var shatter_dealt := float((GameState.run.get("damage_by", {}) as Dictionary).get("shatter", 0.0)) - shatter_before
+	# z_b is 60px away inside the 120 radius: 75% of the 50-damage killing hit.
+	var expected_shatter := 50.0 * Balance.ABSOLUTE_ZERO_SHATTER_FRACTION
+	if absf(shatter_dealt - expected_shatter) > 1.0:
+		fail.append("shatter_amount_%.1f_want_%.1f" % [shatter_dealt, expected_shatter])
+	# Shatter target cap: 8 bodies in radius, only 6 take damage.
+	var cap_targets: Array = []
+	for i in 8:
+		var zc: Node2D = game._create_zombie("walker", false,
+			base_pos + Vector2(0, 300) + Vector2.from_angle(TAU * float(i) / 8.0) * 30.0)
+		zc.max_hp = 100000.0
+		zc.hp = 100000.0
+		zc.contact_damage = 0.0
+		zc.speed = 0.0
+		cap_targets.append(zc)
+	await _frames(10)
+	# The grid refreshes on a 0.11 s timer; rebuild it now so the cap test does
+	# not depend on where that timer happens to be.
+	game.grid.rebuild(game.zombies)
+	GameState.flush_damage()
+	var cap_before := float((GameState.run.get("damage_by", {}) as Dictionary).get("shatter", 0.0))
+	game._on_frozen_shatter(base_pos + Vector2(0, 300), 100.0, 1)
+	GameState.flush_damage()
+	var cap_dealt := float((GameState.run.get("damage_by", {}) as Dictionary).get("shatter", 0.0)) - cap_before
+	var hit_count := 0
+	for zc in cap_targets:
+		if zc.hp < 100000.0:
+			hit_count += 1
+	if hit_count != Balance.ABSOLUTE_ZERO_SHATTER_MAX_TARGETS:
+		fail.append("shatter_targets_%d" % hit_count)
+	if cap_dealt <= 0.0:
+		fail.append("shatter_cap_no_damage")
+	# --- Carpet Bomb: delayed bomblets, cap, no recursion ----------------
+	game._carpet_queue.clear()
+	var cpos := base_pos + Vector2(0, 420)
+	for i in 4:
+		var zc2: Node2D = game._create_zombie("walker", false, cpos + Vector2.from_angle(TAU * float(i) / 4.0) * 40.0)
+		zc2.max_hp = 100000.0
+		zc2.hp = 100000.0
+		zc2.contact_damage = 0.0
+		zc2.speed = 0.0
+	await _frames(10)
+	game.grid.rebuild(game.zombies)
+	GameState.flush_damage()
+	var exp_before := float((GameState.run.get("damage_by", {}) as Dictionary).get("explosive", 0.0))
+	game.explode_at(cpos, 100.0, 200.0, null, 0, true)
+	if game._carpet_queue.size() != Balance.CARPET_BOMBLETS:
+		fail.append("carpet_queue_%d" % game._carpet_queue.size())
+	else:
+		var q0: Dictionary = game._carpet_queue[0]
+		if not is_equal_approx(float(q0.get("radius", 0.0)), 100.0 * Balance.CARPET_RADIUS_FRACTION):
+			fail.append("carpet_radius_%.1f" % float(q0.get("radius", 0.0)))
+		if not is_equal_approx(float(q0.get("damage", 0.0)), 200.0 * Balance.CARPET_DAMAGE_FRACTION):
+			fail.append("carpet_damage_%.1f" % float(q0.get("damage", 0.0)))
+		if not is_equal_approx(float(q0.get("delay", 0.0)), Balance.CARPET_DELAY_STEP):
+			fail.append("carpet_delay_%.2f" % float(q0.get("delay", 0.0)))
+	# Depth-1 blasts never queue more bomblets.
+	game.explode_at(cpos, 50.0, 50.0, null, 1, true)
+	if game._carpet_queue.size() != Balance.CARPET_BOMBLETS:
+		fail.append("carpet_depth1_queued_%d" % game._carpet_queue.size())
+	# Queue cap: 10 active carpets.
+	for i in 5:
+		game.explode_at(cpos, 100.0, 200.0, null, 0, true)
+	if game._carpet_queue.size() != Balance.CARPET_MAX_ACTIVE:
+		fail.append("carpet_cap_%d" % game._carpet_queue.size())
+	await get_tree().create_timer(1.0, true).timeout
+	if not game._carpet_queue.is_empty():
+		fail.append("carpet_queue_stuck_%d" % game._carpet_queue.size())
+	GameState.flush_damage()
+	var exp_dealt := float((GameState.run.get("damage_by", {}) as Dictionary).get("explosive", 0.0)) - exp_before
+	if exp_dealt <= 0.0:
+		fail.append("carpet_no_damage")
+	# --- Breach Volley: 3 bolts, modifiers, shield break, mark ------------
+	var st: Dictionary = GameState.stats
+	for key in ["evolve_railgun", "evolve_inferno", "evolve_absolute_zero", "evolve_carpet_bomb"]:
+		st[key] = false
+	st["evolve_breach_volley"] = true
+	st["damage"] = 100.0
+	st["fire_rate"] = 1.0
+	st["projectiles"] = 1
+	st["pierce"] = 2
+	st["range"] = 500.0
+	st["bullet_speed"] = 800.0
+	st["crit_chance"] = 0.0
+	st["explosive"] = 0.0
+	st["burn"] = 0.0
+	st["slow"] = 0.0
+	st["chain"] = 0.0
+	st["ricochet"] = 0
+	st["cryo"] = 0
+	st["sunder"] = 0.0
+	for b in game.bullets.duplicate():
+		if b != null and is_instance_valid(b):
+			b._retire()
+	await _frames(2)
+	game._on_player_fire(base_pos, [Vector2.RIGHT], st, 1)
+	await _frames(1)
+	var breach_bullets: Array = []
+	for b in game.bullets:
+		if b != null and is_instance_valid(b) and bool(b.alive) and bool(b.breach):
+			breach_bullets.append(b)
+	if breach_bullets.size() != Balance.BREACH_VOLLEY_BOLTS:
+		fail.append("breach_bolts_%d" % breach_bullets.size())
+	else:
+		var angles: Array = []
+		for b in breach_bullets:
+			angles.append(rad_to_deg((b.velocity as Vector2).angle()))
+			if not is_equal_approx(float(b.damage), 100.0 * Balance.BREACH_DAMAGE_MULT):
+				fail.append("breach_damage_%.1f" % float(b.damage))
+			if int(b.pierce_left) != 2 + Balance.BREACH_PIERCE_BONUS:
+				fail.append("breach_pierce_%d" % int(b.pierce_left))
+			if not is_equal_approx(float(b.speed), 800.0 * Balance.BREACH_SPEED_MULT):
+				fail.append("breach_speed_%.1f" % float(b.speed))
+			var expected_range := (500.0 * 1.15 + 40.0) * Balance.BREACH_RANGE_MULT
+			if absf(float(b.range_left) - expected_range) > float(b.speed) * 0.05 + 0.5:
+				fail.append("breach_range_%.1f" % float(b.range_left))
+		angles.sort()
+		if absf(float(angles[0]) + Balance.BREACH_SPREAD_DEGREES) > 0.01 or absf(float(angles[1])) > 0.01 or absf(float(angles[2]) - Balance.BREACH_SPREAD_DEGREES) > 0.01:
+			fail.append("breach_spread_%s" % str(angles))
+	for b in breach_bullets:
+		b._retire()
+	# Shield break + mark: a shielded stalker blocks a normal bullet head-on,
+	# but a breach bolt hits, breaks the shield arc and marks the target.
+	var z_s: Node2D = game._create_zombie("stalker", false, base_pos + Vector2(0, -260))
+	z_s.max_hp = 100000.0
+	z_s.hp = 100000.0
+	z_s.contact_damage = 0.0
+	z_s.speed = 0.0
+	z_s.shield_arc = 2.4
+	z_s.facing = Vector2.DOWN
+	await _frames(10)
+	var hp0: float = float(z_s.hp)
+	z_s.take_damage(100.0, false, Vector2.UP, 0.0, "bullet", 1)
+	if float(z_s.hp) < hp0 - 0.01 or not bool(z_s.blocked_this_hit):
+		fail.append("shield_did_not_block")
+	z_s.apply_breach(Balance.BREACH_VULN, Balance.BREACH_VULN_TIME, Balance.BREACH_SHIELD_BREAK_TIME)
+	if float(z_s.shield_break_timer) <= 0.0:
+		fail.append("breach_no_shield_break")
+	var hp1: float = float(z_s.hp)
+	z_s.take_damage(100.0, false, Vector2.UP, 0.0, "bullet", 1)
+	var dealt_breach: float = hp1 - float(z_s.hp)
+	if bool(z_s.blocked_this_hit):
+		fail.append("breach_shield_still_blocked")
+	if not is_equal_approx(dealt_breach, 100.0 * Balance.BREACH_VULN):
+		fail.append("breach_vuln_%.1f" % dealt_breach)
+	# --- Pacts: RECKLESS healing and HARVESTER drops ----------------------
+	var saved_stats: Dictionary = GameState.stats.duplicate(true)
+	var saved_run: Dictionary = GameState.run.duplicate(true)
+	GameState.run["hp"] = 50.0
+	GameState.run["max_hp"] = 200.0
+	GameState.stats["healing_mult"] = 0.70
+	GameState.heal_player(100.0)
+	if not is_equal_approx(float(GameState.run.get("hp", 0.0)), 120.0):
+		fail.append("reckless_heal_%.1f" % float(GameState.run.get("hp", 0.0)))
+	var regen_base := GameState.compute_stats_for({}, {}, "")
+	var regen_reckless := GameState.compute_stats_for({}, {}, "pact_reckless")
+	if not is_equal_approx(float(regen_reckless.hp_regen), float(regen_base.hp_regen) * 0.70):
+		fail.append("reckless_regen_%.2f" % float(regen_reckless.hp_regen))
+	GameState.run["hp"] = 50.0
+	GameState.stats["healing_mult"] = 1.0
+	GameState.heal_player(100.0)
+	if not is_equal_approx(float(GameState.run.get("hp", 0.0)), 150.0):
+		fail.append("base_heal_%.1f" % float(GameState.run.get("hp", 0.0)))
+	# HARVESTER: drop chance/value are additive on the drop roll and do not
+	# touch soul_gain (no double-dip with Soulbound / TYCOON / MIDAS TOUCH).
+	var harv := GameState.compute_stats_for({}, {}, "pact_harvester")
+	if not is_equal_approx(float(harv.soul_gain), float(regen_base.soul_gain)):
+		fail.append("harvester_soul_gain_changed")
+	if not is_equal_approx(Balance.soul_pickup_chance(0.0, float(harv.soul_drop_chance_add)), Balance.SOUL_PICKUP_CHANCE + 0.06):
+		fail.append("harvester_chance")
+	if Balance.soul_pickup_value(20, float(harv.soul_drop_value_add)) != Balance.soul_pickup_value(20) + 1:
+		fail.append("harvester_value")
+	# The kill path uses the killer's stats: give the local survivor a huge
+	# drop chance/value, kill 40 zombies, and expect a soul worth base+5.
+	for s in game.souls.duplicate():
+		if s != null and is_instance_valid(s):
+			s.active = false
+			s.visible = false
+	game.souls.clear()
+	GameState.stats["soul_drop_chance_add"] = 0.60
+	GameState.stats["soul_drop_value_add"] = 5.0
+	GameState.stats["luck"] = 0.0
+	var wave_now := int(GameState.run.get("wave", 1))
+	for i in 40:
+		var zk: Node2D = game._create_zombie("walker", false, base_pos + Vector2(0, 520) + Vector2(float(i) * 4.0, 0))
+		zk.max_hp = 1.0
+		zk.hp = 1.0
+		zk.contact_damage = 0.0
+		zk.speed = 0.0
+		zk.take_damage(10.0, false, Vector2.RIGHT, 0.0, "bullet", 1)
+	var want_value := float(Balance.soul_pickup_value(wave_now, 5.0))
+	var saw_bonus := false
+	for s in game.souls:
+		if s != null and is_instance_valid(s) and float(s.value) >= want_value - 0.01:
+			saw_bonus = true
+			break
+	if not saw_bonus:
+		fail.append("harvester_drop_value_missing_%d" % game.souls.size())
+	GameState.stats = saved_stats
+	GameState.run = saved_run
+	SaveManager.data = saved
+	SaveManager.save_game()
+	print("ARSENAL_RESULT fail=%s" % str(fail))
+	print("ARSENAL_OK" if fail.is_empty() else "ARSENAL_FAIL")
+	get_tree().quit(0 if fail.is_empty() else 1)
+
+## v2.5 The Arsenal: Endless Cursed Contracts end to end. Covers wave gating
+## (50/60/70, never 40/41-49), depth scaling and cap, opt-in preview and
+## decline/accept, replacement, save/records, the wave-50 boss opening a Gate
+## instead of a second clear, and the co-op guest event handlers.
+func _endless() -> void:
+	var fail: Array = []
+	var saved: Dictionary = SaveManager.data.duplicate(true)
+	get_tree().change_scene_to_file("res://scenes/game.tscn")
+	await _frames(35)
+	var game := get_tree().current_scene
+	GameState.auto_gate = false
+	game.player.invincible_timer = 1.0e9
+	SaveManager.data["cursed_depth"] = 0
+	SaveManager.data["descent"]["cursed_seen"] = []
+	# --- Pure data checks ------------------------------------------------
+	if DescentDatabase.is_cursed_gate_wave(40) or DescentDatabase.is_cursed_gate_wave(45) or DescentDatabase.is_cursed_gate_wave(49):
+		fail.append("cursed_offered_before_50")
+	for w in [50, 60, 70, 80, 90]:
+		if not DescentDatabase.is_cursed_gate_wave(w):
+			fail.append("cursed_missing_wave_%d" % w)
+	if DescentDatabase.cursed_depth_for_wave(50) != 1 or DescentDatabase.cursed_depth_for_wave(60) != 2 \
+			or DescentDatabase.cursed_depth_for_wave(70) != 3 or DescentDatabase.cursed_depth_for_wave(80) != 3 \
+			or DescentDatabase.cursed_depth_for_wave(49) != 0:
+		fail.append("cursed_depth_curve")
+	if DescentDatabase.CURSED_CONTRACTS.size() != 5:
+		fail.append("cursed_count_%d" % DescentDatabase.CURSED_CONTRACTS.size())
+	for cid in DescentDatabase.CURSED_CONTRACTS:
+		var cdef: Dictionary = DescentDatabase.CURSED_CONTRACTS[cid]
+		if (cdef.get("effects", []) as Array).size() != 3 or (cdef.get("souls", []) as Array).size() != 3 or (cdef.get("rules", []) as Array).size() != 3:
+			fail.append("cursed_rows_%s" % cid)
+		var d1 := DescentDatabase.cursed_contract(String(cid), 1)
+		var d3 := DescentDatabase.cursed_contract(String(cid), 3)
+		var d9 := DescentDatabase.cursed_contract(String(cid), 9)
+		if d1.is_empty() or d3.is_empty() or d9.is_empty():
+			fail.append("cursed_contract_empty_%s" % cid)
+		elif int(d9.get("depth", 0)) != 3 or str(d9.get("effects", {})) != str(d3.get("effects", {})):
+			fail.append("cursed_depth_not_capped_%s" % cid)
+		if float(d3.get("souls", 0.0)) <= float(d1.get("souls", 0.0)):
+			fail.append("cursed_souls_not_scaling_%s" % cid)
+	# --- Wave 50 Gate: preview, toggle, decline --------------------------
+	game.wave = 50
+	GameState.run["wave"] = 50
+	GameState.run["act"] = 5
+	GameState.run["cleared"] = true
+	GameState.run["gate_index"] = 3
+	GameState.run["contracts"] = []
+	GameState.run["cursed_contract"] = {}
+	GameState.run["cursed_depth"] = 0
+	GameState.run["gate_pending"] = false
+	GameState.mark_gate_pending()
+	game._open_gate()
+	await _frames(3)
+	if game.gate_overlay == null:
+		fail.append("wave50_gate_missing")
+	else:
+		var offer: Dictionary = game._cursed_offer
+		if offer.is_empty() or int(offer.get("wave", 0)) != 50 or int(offer.get("depth", 0)) != 1:
+			fail.append("wave50_offer_%s" % str(offer))
+		if game.gate_overlay._cursed_panel == null or game.gate_overlay._cursed_name_label == null:
+			fail.append("cursed_panel_missing")
+		elif String(game.gate_overlay._cursed_name_label.text) != String(offer.get("name", "")).to_upper():
+			fail.append("cursed_preview_name")
+		if bool(game.gate_overlay.cursed_accepted):
+			fail.append("cursed_default_accepted")
+		if game.gate_overlay._cursed_toggle == null:
+			fail.append("cursed_toggle_missing")
+		game.gate_overlay._toggle_cursed()
+		if not bool(game.gate_overlay.cursed_accepted):
+			fail.append("cursed_toggle_on")
+		game.gate_overlay._toggle_cursed()
+		if bool(game.gate_overlay.cursed_accepted):
+			fail.append("cursed_toggle_off")
+		game._on_gate_chosen(0)
+		await _frames(4)
+		if not (GameState.run.get("cursed_contract", {}) as Dictionary).is_empty():
+			fail.append("declined_curse_applied")
+		if int(GameState.run.get("cursed_depth", -1)) != 0 or int(SaveManager.data.get("cursed_depth", -1)) != 0:
+			fail.append("declined_curse_depth")
+		if int(game.wave) != 51:
+			fail.append("wave_after_50_gate_%d" % int(game.wave))
+	# --- Wave 60 Gate: accept at depth 2, stacks with a route Contract ---
+	game.wave = 60
+	GameState.run["wave"] = 60
+	GameState.run["act"] = 6
+	GameState.run["gate_index"] = 4
+	GameState.run["gate_pending"] = false
+	GameState.mark_gate_pending()
+	game._open_gate()
+	await _frames(3)
+	var offer60: Dictionary = game._cursed_offer.duplicate(true)
+	if game.gate_overlay == null or offer60.is_empty():
+		fail.append("wave60_gate_missing")
+	else:
+		if int(offer60.get("depth", 0)) != 2 or int(offer60.get("wave", 0)) != 60:
+			fail.append("wave60_offer_depth_%s" % str(offer60))
+		game.gate_overlay._toggle_cursed()
+		game._on_gate_chosen(1)
+		await _frames(4)
+		var active: Dictionary = GameState.run.get("cursed_contract", {})
+		if active.is_empty() or String(active.get("id", "")) != String(offer60.get("id", "")):
+			fail.append("accepted_curse_missing")
+		if int(active.get("depth", 0)) != 2:
+			fail.append("accepted_curse_depth_%d" % int(active.get("depth", 0)))
+		if int(GameState.run.get("cursed_depth", 0)) != 60 or int(SaveManager.data.get("cursed_depth", 0)) != 60:
+			fail.append("cursed_depth_not_saved")
+		if GameState.run.get("contracts", []).is_empty():
+			fail.append("route_contract_missing")
+		# The curse must reach the modifier vocabulary exactly once.
+		var expected_effects: Dictionary = DescentDatabase.cursed_contract(String(offer60.id), 2).get("effects", {})
+		for key in expected_effects:
+			var expected := 1.0
+			for src in [GameState.threat_effects(), GameState.contract_effects(), GameState.cursed_effects()]:
+				if (src as Dictionary).has(key):
+					expected *= float(src[key])
+			if not is_equal_approx(GameState.mod(String(key)), clampf(expected, 0.10, 8.0)):
+				fail.append("cursed_mod_%s" % key)
+		var curse_souls := 1.0 + float(DescentDatabase.cursed_contract(String(offer60.id), 2).get("souls", 0.0))
+		var with_curse := GameState.souls_multiplier()
+		var held: Dictionary = GameState.run["cursed_contract"]
+		GameState.run["cursed_contract"] = {}
+		var without_curse := GameState.souls_multiplier()
+		GameState.run["cursed_contract"] = held
+		if not is_equal_approx(with_curse / maxf(0.001, without_curse), curse_souls):
+			fail.append("cursed_soul_mult_ratio_%.3f" % (with_curse / maxf(0.001, without_curse)))
+		if not (String(offer60.id) in (SaveManager.data.descent.get("cursed_seen", []) as Array)):
+			fail.append("cursed_seen_not_recorded")
+	# --- Wave 70 Gate: depth 3, replacement keeps one active curse --------
+	game.wave = 70
+	GameState.run["wave"] = 70
+	GameState.run["act"] = 7
+	GameState.run["gate_index"] = 5
+	GameState.run["gate_pending"] = false
+	GameState.mark_gate_pending()
+	game._open_gate()
+	await _frames(3)
+	var offer70: Dictionary = game._cursed_offer.duplicate(true)
+	if game.gate_overlay == null or offer70.is_empty():
+		fail.append("wave70_gate_missing")
+	else:
+		if int(offer70.get("depth", 0)) != 3:
+			fail.append("wave70_depth_%d" % int(offer70.get("depth", 0)))
+		if String(offer70.get("id", "")) == String(offer60.get("id", "")):
+			fail.append("cursed_reoffered_active")
+		if String(offer70.get("replaces", "")) != String(offer60.get("id", "")):
+			fail.append("cursed_replaces_%s" % String(offer70.get("replaces", "")))
+		game.gate_overlay._toggle_cursed()
+		game._on_gate_chosen(0)
+		await _frames(4)
+		var active70: Dictionary = GameState.run.get("cursed_contract", {})
+		if String(active70.get("id", "")) != String(offer70.get("id", "")) or int(active70.get("depth", 0)) != 3:
+			fail.append("replacement_failed")
+		if int(GameState.run.get("cursed_depth", 0)) != 70 or int(SaveManager.data.get("cursed_depth", 0)) != 70:
+			fail.append("cursed_depth_70")
+		# The old curse's effect must be gone: only the new curse's keys apply.
+		var old_effects: Dictionary = DescentDatabase.cursed_contract(String(offer60.id), 2).get("effects", {})
+		var new_effects: Dictionary = DescentDatabase.cursed_contract(String(offer70.id), 3).get("effects", {})
+		for key in old_effects:
+			if key in new_effects:
+				continue
+			if key in ["enemy_damage", "enemy_hp", "spawn_count", "hazard_interval", "hazard_damage", "healing"]:
+				if not is_equal_approx(GameState.mod(String(key)), 1.0):
+					fail.append("old_curse_still_active_%s" % key)
+	# --- Wave 80 Gate: depth stays capped at 3 ----------------------------
+	game.wave = 80
+	GameState.run["wave"] = 80
+	GameState.run["act"] = 8
+	GameState.run["gate_index"] = 6
+	GameState.run["gate_pending"] = false
+	GameState.mark_gate_pending()
+	game._open_gate()
+	await _frames(3)
+	var offer80: Dictionary = game._cursed_offer.duplicate(true)
+	if game.gate_overlay == null or offer80.is_empty():
+		fail.append("wave80_gate_missing")
+	else:
+		if int(offer80.get("depth", 0)) != 3:
+			fail.append("wave80_depth_%d" % int(offer80.get("depth", 0)))
+		game.gate_overlay._toggle_cursed()
+		game._on_gate_chosen(0)
+		await _frames(4)
+		if int(GameState.run.get("cursed_depth", 0)) != 80 or int(SaveManager.data.get("cursed_depth", 0)) != 80:
+			fail.append("cursed_depth_80")
+		if int((GameState.run.get("cursed_contract", {}) as Dictionary).get("depth", 0)) != 3:
+			fail.append("wave80_curse_depth_not_capped")
+	# --- Save round-trip + records ---------------------------------------
+	SaveManager.save_game()
+	var reloaded: Dictionary = SaveManager._load_or_default()
+	if int(reloaded.get("cursed_depth", 0)) != 80:
+		fail.append("cursed_depth_not_persisted")
+	if not (String(offer70.get("id", "")) in (reloaded.get("descent", {}).get("cursed_seen", []) as Array)):
+		fail.append("cursed_seen_not_persisted")
+	var results: Dictionary = GameState.end_run()
+	if int(results.get("cursed_depth", 0)) != 80 or String((results.get("cursed_contract", {}) as Dictionary).get("id", "")) != String(offer80.get("id", "")):
+		fail.append("results_cursed_missing")
+	var hist: Array = GameState.run_history()
+	if hist.is_empty() or int(hist[0].get("cursed_depth", 0)) != 80 or String(hist[0].get("cursed_id", "")) != String(offer80.get("id", "")):
+		fail.append("history_cursed_marker")
+	var ds = load("res://scripts/ui/death_screen.gd").new()
+	ds.results = results
+	var ctx: String = ds._context_line()
+	ds.free()
+	if not ("CURSED:" in ctx):
+		fail.append("death_context_%s" % ctx)
+	# --- Wave 50 boss opens a Gate, never a second clear -----------------
+	GameState.start_run("frostline")
+	game.player.invincible_timer = 1.0e9
+	game.wave = 50
+	GameState.run["wave"] = 50
+	GameState.run["act"] = 5
+	GameState.run["cleared"] = true
+	GameState.run["gate_index"] = 3
+	GameState.run["gate_pending"] = false
+	game._setup_wave(50, true)
+	await get_tree().create_timer(1.3, true).timeout
+	await _frames(2)
+	var boss = game.boss_ref
+	if boss == null:
+		fail.append("wave50_boss_missing")
+	else:
+		GameState.run["wave_kills"] = int(GameState.run.get("wave_quota", 1))
+		boss._die()
+		await get_tree().create_timer(2.4, true).timeout
+		await _frames(4)
+		if game.victory_overlay != null:
+			fail.append("wave50_boss_reopened_clear")
+		if not bool(GameState.run.get("gate_pending", false)) and game.gate_overlay == null:
+			fail.append("wave50_boss_no_gate")
+		if game.gate_overlay != null:
+			if game._cursed_offer.is_empty() or int(game._cursed_offer.get("wave", 0)) != 50:
+				fail.append("wave50_boss_gate_no_curse")
+			game._on_gate_chosen(0)
+			await _frames(4)
+	# --- Co-op guest handlers (in-process) --------------------------------
+	GameState.start_run("frostline")
+	game.player.invincible_timer = 1.0e9
+	game.wave = 50
+	GameState.run["wave"] = 50
+	GameState.run["act"] = 5
+	GameState.run["cleared"] = true
+	GameState.run["gate_index"] = 3
+	game._coop_guest = true
+	var guest_offer := DescentDatabase.cursed_contract("ember_storm", 1)
+	guest_offer["wave"] = 50
+	guest_offer["replaces"] = ""
+	game._on_net_event("cursed_offer", {"offer": guest_offer, "wave": 50})
+	await _frames(3)
+	if game.gate_overlay == null or not bool(game.gate_overlay._guest_preview):
+		fail.append("guest_preview_missing")
+	elif game.gate_overlay._cursed_name_label == null or String(game.gate_overlay._cursed_name_label.text) != "EMBER STORM":
+		fail.append("guest_preview_name")
+	if not game.menu_open:
+		fail.append("guest_preview_not_blocking")
+	game._on_net_event("cursed_choice", {"accepted": true, "offer": guest_offer, "wave": 50})
+	await _frames(3)
+	if game.gate_overlay != null:
+		fail.append("guest_preview_not_closed")
+	if game.menu_open:
+		fail.append("guest_menu_stuck")
+	var guest_active: Dictionary = GameState.run.get("cursed_contract", {})
+	if String(guest_active.get("id", "")) != "ember_storm" or int(GameState.run.get("cursed_depth", 0)) != 50:
+		fail.append("guest_choice_not_applied")
+	game._on_net_event("cursed_offer", {"offer": DescentDatabase.cursed_contract("hunger", 1), "wave": 60})
+	await _frames(3)
+	game._on_net_event("cursed_choice", {"accepted": false, "offer": DescentDatabase.cursed_contract("hunger", 1), "wave": 60})
+	await _frames(3)
+	if game.gate_overlay != null or game.menu_open:
+		fail.append("guest_decline_not_closed")
+	if String((GameState.run.get("cursed_contract", {}) as Dictionary).get("id", "")) != "ember_storm":
+		fail.append("guest_decline_changed_curse")
+	game._coop_guest = false
+	# Restore the save snapshot so the suite's shared test save is untouched.
+	SaveManager.data = saved
+	SaveManager.save_game()
+	print("ENDLESS_RESULT fail=%s cursed=%s depth=%d" % [str(fail), str(GameState.run.get("cursed_contract", {})), int(SaveManager.data.get("cursed_depth", 0))])
+	print("ENDLESS_OK" if fail.is_empty() else "ENDLESS_FAIL")
+	get_tree().quit(0 if fail.is_empty() else 1)
+
 func _gates() -> void:
 	var fail: Array = []
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
@@ -2670,6 +3383,12 @@ func _coop_gate() -> void:
 		Net.leave()
 		get_tree().quit(0)
 		return
+	if "--coop-endless" in args:
+		await _coop_endless_phase(game, is_host_role)
+		Net.leave()
+		await _frames(4)
+		get_tree().quit(0)
+		return
 	# Movement for a while; host plays normally, guest walks in a circle.
 	var bot_script: Script = load("res://scripts/debug/playtest_bot.gd")
 	var t_end := Time.get_ticks_msec() + 12000
@@ -2754,6 +3473,84 @@ func _coop_gate() -> void:
 	Net.leave()
 	await _frames(4)
 	get_tree().quit(0)
+
+## v2.5: two-process Endless Cursed Contract sync. The host opens a wave-50
+## Gate with a curse on offer; the guest must see the read-only preview, then
+## mirror the host's accepted choice locally.
+func _coop_endless_phase(game: Node, is_host_role: bool) -> void:
+	var fail: Array = []
+	if is_host_role:
+		game.player.invincible_timer = 1.0e9
+		GameState.auto_gate = false
+		# Let the guest's arena finish loading and connect its event listener
+		# before the offer is sent; a missed offer would leave the guest
+		# without the read-only preview.
+		await get_tree().create_timer(1.5, true, false, true).timeout
+		game.wave = 50
+		GameState.run["wave"] = 50
+		GameState.run["act"] = 5
+		GameState.run["cleared"] = true
+		GameState.run["gate_index"] = 3
+		GameState.run["contracts"] = []
+		GameState.run["cursed_contract"] = {}
+		GameState.run["cursed_depth"] = 0
+		GameState.run["gate_pending"] = false
+		GameState.mark_gate_pending()
+		game._open_gate()
+		await _frames(3)
+		var offer: Dictionary = game._cursed_offer.duplicate(true)
+		if game.gate_overlay == null or offer.is_empty():
+			fail.append("host_gate_or_offer_missing")
+		else:
+			# Give the guest a beat to receive the offer and show the preview.
+			await get_tree().create_timer(1.2, true, false, true).timeout
+			game.gate_overlay._toggle_cursed()
+			game._on_gate_chosen(1)
+			await _frames(6)
+			var active: Dictionary = GameState.run.get("cursed_contract", {})
+			if active.is_empty() or int(GameState.run.get("cursed_depth", 0)) != 50:
+				fail.append("host_curse_not_applied")
+			# Hold the run open long enough for the guest's snapshot to arrive.
+			await get_tree().create_timer(2.0, true).timeout
+		print("COOP_ENDLESS_HOST offer=%s active=%s fail=%s" % [
+			str(offer), str(GameState.run.get("cursed_contract", {})), str(fail)])
+		if fail.is_empty():
+			print("COOP_ENDLESS_HOST_OK")
+		else:
+			print("COOP_ENDLESS_HOST_FAIL")
+	else:
+		var deadline := Time.get_ticks_msec() + 12000
+		var saw_preview := false
+		var preview_name := ""
+		while Time.get_ticks_msec() < deadline:
+			if game.gate_overlay != null and is_instance_valid(game.gate_overlay) and bool(game.gate_overlay._guest_preview):
+				saw_preview = true
+				if game.gate_overlay._cursed_name_label != null:
+					preview_name = String(game.gate_overlay._cursed_name_label.text)
+				break
+			await get_tree().process_frame
+		if not saw_preview:
+			fail.append("guest_preview_never_shown")
+		var wait_until := Time.get_ticks_msec() + 10000
+		while Time.get_ticks_msec() < wait_until:
+			if (GameState.run.get("cursed_contract", {}) as Dictionary).size() > 0 and game.gate_overlay == null:
+				break
+			await get_tree().process_frame
+		var active2: Dictionary = GameState.run.get("cursed_contract", {})
+		if active2.is_empty():
+			fail.append("guest_curse_not_mirrored")
+		if int(GameState.run.get("cursed_depth", 0)) != 50:
+			fail.append("guest_cursed_depth_%d" % int(GameState.run.get("cursed_depth", 0)))
+		if game.gate_overlay != null:
+			fail.append("guest_preview_stuck")
+		if game.menu_open:
+			fail.append("guest_menu_stuck")
+		print("COOP_ENDLESS_GUEST preview=%s name=%s active=%s depth=%d fail=%s" % [
+			str(saw_preview), preview_name, str(active2), int(GameState.run.get("cursed_depth", 0)), str(fail)])
+		if fail.is_empty():
+			print("COOP_ENDLESS_GUEST_OK")
+		else:
+			print("COOP_ENDLESS_GUEST_FAIL")
 
 ## Frame-time probe for the skill tree screen. Runs headless or windowed;
 ## sweeps a synthetic mouse across the canvas so hover and popup code churn,
@@ -4432,14 +5229,41 @@ func _weapons() -> void:
 	# Dummies sit inside every weapon's reach. Spawning them on the 790px ring
 	# made melee-profile weapons (orbit, shockwave) look dead when they were
 	# simply out of range, which poisoned the whole comparison.
-	for i in 24:
-		var ang := TAU * float(i) / 24.0
+	# 16 dummies at 92px: spacing (36px) clears the 32px separation distance,
+	# so the ring stays put instead of pushing itself outward mid-phase, and
+	# speed 0 keeps them from walking in and changing the geometry.
+	for i in 16:
+		var ang := TAU * float(i) / 16.0
 		var spot: Vector2 = game.player.global_position + Vector2.from_angle(ang) * 92.0
 		var z: Node2D = game._create_zombie("walker", false, spot)
 		if z != null:
-			z.max_hp = 400000.0
-			z.hp = 400000.0
+			# Effectively unkillable: a dead dummy would shrink the ring for
+			# every later phase and make the comparison drift.
+			z.max_hp = 1.0e9
+			z.hp = 1.0e9
 			z.contact_damage = 0.0
+			z.speed = 0.0
+			z.set_meta("wpn_home", spot)
+	# No chest drops during the audit: a chest picked up next to the player
+	# opens a draft, and the auto-picked card replaces the synthetic stats.
+	game.chest_count = Balance.CHEST_CAP
+	# Wave 30 spawns its boss a beat after the skip, and the skipped boss waves
+	# can leave deferred timers in flight. Kill every boss and spawned body
+	# that lands for a beat, so only the dummy ring is left in range.
+	var settle := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - settle < 1300:
+		if game.boss_ref != null and is_instance_valid(game.boss_ref) and game.boss_ref.alive:
+			game.boss_ref._die()
+		for z in game.zombies.duplicate():
+			if z != null and is_instance_valid(z) and not z.has_meta("wpn_home"):
+				z._die()
+		await get_tree().process_frame
+	GameState.run["gate_pending"] = false
+	game._boss_gate_queued = false
+	GameState.run["wave_quota"] = 999999
+	game.wave_quota = 999999
+	game.spawn_timer = 1.0e9
+	game.pending_spawns = 0
 	while game.menu_open:
 		await get_tree().process_frame
 	var st: Dictionary = GameState.stats
@@ -4472,6 +5296,12 @@ func _weapons() -> void:
 		print("WPN_FAIL sawblade card missing")
 	else:
 		GameState.grant_upgrade(card)
+		# grant_upgrade() replaces the stats dict; re-apply the blade build so
+		# the SAWBLADE phase is the same build plus the evolution.
+		st = GameState.stats
+		_apply_build(st, {"damage": 24.0, "fire_rate": 9.0, "projectiles": 5, "pierce": 3,
+			"crit_chance": 0.2, "crit_mult": 1.9, "explosive": 0.0, "cluster": 0, "burn": 0.0,
+			"chain": 0.0, "ricochet": 0, "slow": 0.0, "orbit": 8, "shockwave": 0.0, "range": 520.0})
 		print("WPN_CARD sawblade stats=%s orbit=%d" % [
 			str(bool(GameState.stats.get("evolve_sawblade", false))),
 			int(GameState.stats.get("orbit", 0))])
@@ -4514,12 +5344,103 @@ func _weapons() -> void:
 		print("WPN_FAIL v19_content")
 		get_tree().quit(1)
 		return
+	# v2.5 The Arsenal: three new evolutions. Each must exist, be draftable,
+	# apply its flag through the real card path, and be measurable on the
+	# dummy ring against its base line.
+	var v25_ids := ["absolute_zero", "carpet_bomb", "breach_volley"]
+	var v25_ok := 0
+	for id in v25_ids:
+		var def: Dictionary = UpgradeDatabase.get_upgrade(String(id))
+		if def.is_empty() or not bool(def.get("evolution", false)) or int(def.get("max_stacks", 0)) != 1:
+			print("WPN_FAIL v25_def_%s" % id)
+			continue
+		var reqs: Dictionary = def.get("requires", {})
+		if reqs.size() != 2:
+			print("WPN_FAIL v25_requires_%s" % id)
+			continue
+		var card25: Dictionary = UpgradeDatabase.make_card(String(id), 2)
+		if card25.is_empty() or String(card25.get("rarity_name", "")) != "EVOLUTION":
+			print("WPN_FAIL v25_card_%s" % id)
+			continue
+		var solo := GameState.compute_stats_for({}, {String(id): [card25]}, "")
+		if not bool(solo.get("evolve_" + String(id), false)):
+			print("WPN_FAIL v25_flag_%s" % id)
+			continue
+		v25_ok += 1
+	print("WPN_V25 evolutions=%d/%d" % [v25_ok, v25_ids.size()])
+	if v25_ok != v25_ids.size():
+		print("WPN_FAIL v25_content")
+		get_tree().quit(1)
+		return
+	# Freeze the XP bar and let any draft already on screen finish, so
+	# auto-picked level-ups cannot replace the synthetic stats mid-phase.
+	GameState.run["xp"] = 0.0
+	GameState.run["xp_to_next"] = 1.0e12
+	game.offer_queue.clear()
+	while game.menu_open:
+		await get_tree().process_frame
+	game.offer_queue.clear()
+	# Re-fetch the live stats dict: grant_upgrade() replaces it.
+	st = GameState.stats
+	for key in ["evolve_inferno", "evolve_railgun", "evolve_storm", "evolve_sawblade",
+			"evolve_absolute_zero", "evolve_carpet_bomb", "evolve_breach_volley"]:
+		st[key] = false
+	# Frost line: base cold build vs Absolute Zero.
+	_apply_build(st, {"damage": 24.0, "fire_rate": 9.0, "projectiles": 3, "pierce": 2,
+		"crit_chance": 0.15, "crit_mult": 1.8, "explosive": 0.0, "cluster": 0, "burn": 0.0,
+		"chain": 0.0, "ricochet": 0, "slow": 0.32, "orbit": 0, "shockwave": 0.0, "range": 520.0})
+	st["cryo"] = 2
+	st["evolve_absolute_zero"] = false
+	await _wpn_phase("FROST_BASE", 6.0)
+	st["evolve_absolute_zero"] = true
+	await _wpn_phase("ABSOLUTE_ZERO", 6.0)
+	st["evolve_absolute_zero"] = false
+	st["cryo"] = 0
+	# Explosive line: base blast build vs Carpet Bomb.
+	_apply_build(st, {"damage": 24.0, "fire_rate": 9.0, "projectiles": 3, "pierce": 2,
+		"crit_chance": 0.15, "crit_mult": 1.8, "explosive": 1.6, "cluster": 2, "burn": 0.0,
+		"chain": 0.0, "ricochet": 0, "slow": 0.0, "orbit": 0, "shockwave": 0.0, "range": 520.0})
+	st["evolve_carpet_bomb"] = false
+	await _wpn_phase("EXPLOSIVE_BASE", 6.0)
+	st["evolve_carpet_bomb"] = true
+	await _wpn_phase("CARPET_BOMB", 6.0)
+	st["evolve_carpet_bomb"] = false
+	# AP line: base pierce/sunder build vs Breach Volley vs Railgun.
+	_apply_build(st, {"damage": 24.0, "fire_rate": 9.0, "projectiles": 3, "pierce": 3,
+		"crit_chance": 0.15, "crit_mult": 1.8, "explosive": 0.0, "cluster": 0, "burn": 0.0,
+		"chain": 0.0, "ricochet": 0, "slow": 0.0, "orbit": 0, "shockwave": 0.0, "range": 520.0})
+	st["sunder"] = 2.0
+	st["evolve_breach_volley"] = false
+	await _wpn_phase("AP_BASE", 6.0)
+	st["evolve_breach_volley"] = true
+	await _wpn_phase("BREACH_VOLLEY", 6.0)
+	st["evolve_breach_volley"] = false
+	st["sunder"] = 0.0
+	st["pierce"] = 8.0
+	# Hot Load x3 (+30% bullet speed) on top of the Railgun's own +18%.
+	st["bullet_speed"] = 910.0
+	st["evolve_railgun"] = true
+	await _wpn_phase("RAILGUN", 6.0)
+	st["evolve_railgun"] = false
+	# Pacts: both new pacts must be valid and change the pure stat sheet once.
+	# (Binding is covered by --meta outside a run; set_pact refuses mid-run.)
+	for pid in ["pact_reckless", "pact_harvester"]:
+		var pdef: Dictionary = PactDatabase.get_pact(String(pid))
+		var pstats := GameState.compute_stats_for({}, {}, String(pid))
+		if pdef.is_empty() or not PactDatabase.is_valid(String(pid)) or pstats.is_empty():
+			print("WPN_FAIL pact_%s" % pid)
+		elif String(pid) == "pact_reckless" and not is_equal_approx(float(pstats.get("healing_mult", 1.0)), 0.70):
+			print("WPN_FAIL pact_healing_%s" % pid)
+		elif String(pid) == "pact_harvester" and not is_equal_approx(float(pstats.get("soul_drop_value_add", 0.0)), 1.0):
+			print("WPN_FAIL pact_drop_%s" % pid)
+	print("WPN_V25_PACTS ok")
 	get_tree().quit(0)
 
 func _apply_build(st: Dictionary, values: Dictionary) -> void:
 	for key in ["damage", "fire_rate", "projectiles", "pierce", "crit_chance", "crit_mult",
 			"explosive", "cluster", "burn", "chain", "ricochet", "slow", "orbit", "shockwave", "range"]:
 		st[key] = float(values.get(key, 0.0))
+	st["bullet_speed"] = float(values.get("bullet_speed", 700.0))
 
 func _wpn_phase(label: String, seconds: float) -> void:
 	# Fire state carries over between phases otherwise, which hides which build
@@ -4530,12 +5451,31 @@ func _wpn_phase(label: String, seconds: float) -> void:
 			if z != null and is_instance_valid(z):
 				z.burn_timer = 0.0
 				z.burn_dps = 0.0
+				z.chill_stacks = 0
+				z.chill_timer = 0.0
+				z.frozen_timer = 0.0
+				z.breach_timer = 0.0
+				z.breach_vuln = 1.0
+				z.shield_break_timer = 0.0
 	GameState.flush_damage()
+	# Same RNG stream and a fresh cooldown for every phase, so crits and
+	# Carpet Bomb scatter are identical across the builds being compared.
+	if GameState.sim_rng != null:
+		GameState.sim_rng.seed = 424242
+	if scene != null and "player" in scene and scene.player != null:
+		scene.player.fire_cooldown = 0.0
 	var before: Dictionary = (GameState.run.get("damage_by", {}) as Dictionary).duplicate()
 	var hits0 := int(GameState.run.get("kills", 0))
 	await _frames(6)
 	var start := Time.get_ticks_usec()
 	while float(Time.get_ticks_usec() - start) < seconds * 1000000.0:
+		# Hold the dummy ring at its home spots: bullet knockback and the
+		# separation pass would otherwise drift the targets mid-phase.
+		if scene != null and "zombies" in scene:
+			for z in scene.zombies:
+				if z != null and is_instance_valid(z) and z.has_meta("wpn_home"):
+					z.global_position = z.get_meta("wpn_home")
+					z.knockback = Vector2.ZERO
 		await get_tree().process_frame
 	var elapsed := float(Time.get_ticks_usec() - start) / 1000000.0
 	GameState.flush_damage()

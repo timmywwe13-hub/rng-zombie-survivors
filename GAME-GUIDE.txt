@@ -1,7 +1,7 @@
 ================================================================================
                         RNG ZOMBIE SURVIVORS
                       THE COMPLETE GAME GUIDE
-                            Version 2.4.4
+                            Version 2.5.0
 ================================================================================
 
 This file explains the whole game in one place: what it is, how a run works,
@@ -61,7 +61,7 @@ rebirth is the account.
 
 Key facts:
 
-    Release         v2.4.4 "Blood Moon"
+    Release         v2.5.0 "The Arsenal"
     Engine          Godot 4.7, GDScript, GL Compatibility renderer
     Targets         Web export (build/web/), desktop builds, touch/mobile layout
     Viewport        1280 x 720 design resolution, canvas-items stretch
@@ -127,7 +127,9 @@ Notes:
                                   boss: Frost Monarch / Mire Sovereign)
     Act III     waves 21 - 30     boss: The Bellkeeper
     Act IV      waves 31 - 40     boss: The Hollow Sun
-    Endless     waves 41+         Gates every 10 waves, no second clear
+    Endless     waves 41+         Gates every 10 waves, no second clear;
+                                  from wave 50 each Gate offers a Cursed
+                                  Contract (opt-in, one active per run)
 
 The run loop, step by step:
 
@@ -142,6 +144,8 @@ The run loop, step by step:
     5. Every 10th wave is a boss. Bosses telegraph their attacks and drop a
        chest (or an event gift during a live season).
     6. After bosses at waves 10, 20 and 30, a Gate asks you to choose a route.
+       In Endless, bosses at waves 50, 60, 70 ... open a Gate too, and that
+       Gate also offers an opt-in Cursed Contract.
     7. Touching a zombie or a hostile hazard deals damage and starts a short
        invincibility window. Armor, shields, regeneration, Second Wind and Last
        Stand all extend the run.
@@ -322,6 +326,25 @@ WEAPON EVOLUTIONS (gold cards; each can be taken once)
                         Shockwave 2                   twice: +15% chain rate,
                                                       +1 shockwave power,
                                                       +0.15 chain
+    Absolute Zero       Frost Rounds 3 + Cryo Nova 2  4 cold hits in 3 s freeze
+                                                      a zombie for 1.4 s; frozen
+                                                      take +25% damage and
+                                                      shatter on death for 75%
+                                                      of the last hit in a 120
+                                                      radius (6 targets max).
+                                                      Bosses: 35% slow for 1.5 s
+    Carpet Bomb         Explosive Rounds 3 +          Every explosion scatters
+                        Cluster Payload 2             4 delayed bomblets (0.12 s
+                                                      stagger, 45% radius, 28%
+                                                      damage, 85% offset; 10
+                                                      waiting max)
+    Breach Volley       AP Rounds 3 + Sunder Rounds 2 Each shot becomes 3 bolts
+                                                      in a 5-degree fan at 38%
+                                                      damage, +1 pierce, 85%
+                                                      range, 95% speed; hits
+                                                      mark +15% damage taken for
+                                                      2 s and break shields for
+                                                      2.5 s
 
 SYNERGIES (automatic: own both and the bonus applies for the rest of the run)
     Synergy             Recipe                        Bonus
@@ -340,12 +363,15 @@ SYNERGIES (automatic: own both and the bonus applies for the rest of the run)
 Discovered recipes are saved permanently to the Build Codex.
 
 THE BUILD CODEX
-    Opened from the main menu or the results screen. Six tabs:
+    Opened from the main menu or the results screen. Seven tabs:
         SYNERGIES
-        EVOLUTIONS
+        EVOLUTIONS   (9 cards, paged 3x2 wide / 1x3 narrow)
         BESTIARY
         WINTERFEST
-        DESCENT   (Contracts, the Threat ladder, titles, both new biomes)
+        BLOOD MOON
+        AWARDS
+        DESCENT   (Contracts, the Threat ladder, titles, both new biomes,
+                   and the 5 Cursed Contracts with their seen state)
     Locked entries show their missing prerequisites or a silhouette instead of
     the effect. Discovery state is permanent and merges into old saves.
 
@@ -365,6 +391,7 @@ end-of-run breakdown:
     Orbit blades        Circling damage (these CAN crit since v1.7)
     Shockwave           Outward pulses on a timer
     Cryo                Chill on nearby zombies
+    Shatter             Absolute Zero: a frozen zombie's death blast
 
 These effects stack with each other, and they are the ingredients for both the
 evolutions and the synergies above. A build that only stacks damage will lose
@@ -533,6 +560,34 @@ BOONS
     Famine's Rare card is only spent when you actually take the Gate that
     carries it. Walking the safe road hands the promise to the next Gate.
 
+ENDLESS CURSED CONTRACTS (v2.5)
+    Past the wave-40 clear, every 10th wave (50, 60, 70 ...) ends in a Gate
+    that also offers one Cursed Contract. It is always opt-in: the Gate shows
+    the contract, its risk and its reward, and the toggle starts on DECLINE.
+    Taking one replaces any active Cursed Contract (one per run) and stacks
+    with the normal route Contract. The Daily never offers one.
+
+    Depth 1 is the wave-50 offer, Depth 2 the wave-60 offer and Depth 3 the
+    wave-70 offer; the depth caps at 3 and the numbers scale with it.
+
+    Cursed Contract   Risk  Depth 1 / 2 / 3 rule            Cursed Souls
+    ---------------   ----  ------------------------------  -------------
+    Blood Price        2    Enemy damage +20 / 30 / 40%     +25 / 40 / 55%
+    Iron Veil          2    Enemy HP +25 / 40 / 55%         +20 / 35 / 50%
+    Swarmfall          2    Spawn count +25 / 40 / 55%      +20 / 35 / 50%
+    Hunger             2    Healing -30 / 45 / 60%          +25 / 40 / 55%
+    Ember Storm        3    Hazards +25 / 43 / 67% rate,    +20 / 35 / 50%
+                            +20 / 30 / 40% damage
+
+    The Cursed Souls bonus multiplies the end-of-run Souls subtotal, like a
+    normal Contract. The save records cursed_depth (the deepest Cursed
+    Contract wave taken) and which contracts have been seen; the RECORDS band
+    shows CURSED DEPTH, the HUD and death screen show the active contract, and
+    the Codex DESCENT tab lists all five.
+
+    In Party Co-op the host previews and chooses; the guest sees the same
+    read-only offer and the host's choice is mirrored to the guest's run.
+
 
 ================================================================================
 12. THREAT LEVELS
@@ -615,7 +670,9 @@ are paid for progress at the end of one.
 
 EARNING
     Soul pickup chance      5% per normal kill, +0.15% per Luck, cap 65%
+                            (+6% additive with the HARVESTER pact)
     Soul pickup value       max(1, round(1 + 0.03 x wave))
+                            (+1 additive with the HARVESTER pact)
     Chest chance            0.8% per normal non-elite kill, +0.04% per Luck,
                             at most 6 alive
     Golden Zombie           Guaranteed Soul drop, +150 Souls in results
@@ -626,10 +683,11 @@ END-OF-RUN PAYOUT
     total    = floor(subtotal x soul_gain_multiplier
                      + souls_collected_during_run)
 
-    soul_gain_multiplier comes from cards, skills and rebirth upgrades. Souls
-    picked up during the run are added AFTER the multiplier, so they are never
-    multiplied twice. The results screen breaks down wave, kill, boss, golden
-    and drop Souls separately, so you can see where the run paid out.
+    soul_gain_multiplier comes from cards, skills and rebirth upgrades, plus
+    the Threat, Contract and Cursed Contract bonuses. Souls picked up during
+    the run are added AFTER the multiplier, so they are never multiplied
+    twice. The results screen breaks down wave, kill, boss, golden and drop
+    Souls separately, so you can see where the run paid out.
 
 
 ================================================================================
@@ -784,12 +842,29 @@ Unlocked after the first rebirth. One pact is active at a time, and each has a
 real bonus AND a real cost. That pairing is the point: a pact is a promise to
 play a certain way, not free stats.
 
-    Four pacts: BERSERKER, WINDRUNNER, SOULBOUND and BULWARK. Each one pairs a
-    real bonus with a real cost.
+    Six pacts: BERSERKER, WINDRUNNER, SOULBOUND, BULWARK, RECKLESS and
+    HARVESTER. Each one pairs a real bonus with a real cost.
 
-The active pact is shown in the next-run briefing before you start, so you know
-what you signed up for. The exact numbers and flavour live in
-data/pact_database.gd; one pact run is counted in the save.
+    Pact        Bonus                              Cost
+    ----------  ---------------------------------  --------------------------
+    BERSERKER   +35% damage                        -20% max HP
+    WINDRUNNER  +25% move speed                    -15% fire rate
+    SOULBOUND   +50% Souls, +1 reroll              -25% XP gain
+    BULWARK     +40% max HP, +4 armor              -20% move speed, -10% dmg
+    RECKLESS    +60% damage, +20% fire rate        -40% max HP, -30% healing
+    HARVESTER   +6% Soul drop chance,              -20% damage, -15% max HP
+                +1 Soul per drop
+
+    RECKLESS's healing penalty applies to every heal and regeneration tick
+    (floored at 20% of normal healing). HARVESTER's drop bonus is additive on
+    the Soul pickup roll and value, so it never multiplies with Soulbound,
+    TYCOON, MIDAS TOUCH or event Soul multipliers; in co-op the drop roll uses
+    the stats of the survivor who landed the killing blow.
+
+The active pact and its bonus and cost lines are shown in the next-run
+briefing before you start, so you know what you signed up for. The exact
+numbers and flavour live in data/pact_database.gd; one pact run is counted in
+the save.
 
 
 ================================================================================
@@ -816,7 +891,9 @@ PROFILE
 RECORDS
     Five stat tiles (best wave, time played, day streak, total kills, global
     multiplier), a per-biome chart of where your best waves were set, a Descent
-    band, and the last five runs with Act/Threat/Daily markers.
+    band of six cards (Deepest Act, Descent Clears, Top Threat, Daily Best,
+    Contracts, Cursed Depth), and the last five runs with Act/Threat/Daily/
+    Cursed markers.
 
 
 ================================================================================
@@ -997,6 +1074,8 @@ WHAT IS STORED
     - Life Souls and life best wave (prestige gain)
     - Discovered synergies, evolutions and enemies
     - Descent state: clears, Threat, Daily attempts, day streak, Contracts seen
+    - Cursed Contracts: cursed_depth (deepest Cursed Contract wave taken,
+      default 0) and descent.cursed_seen (which contracts have been offered)
     - Season state per season (winterfest, blood_moon): runs, gifts, bosses
       defeated, cards found, collection claimed, best run, track progress,
       badge and title (Winterfest keeps its legacy event_cards_found list)
@@ -1219,6 +1298,12 @@ TEST FLAGS
     --codex          Seven-tab Codex render and navigation gate
     --descent        Four-Act run, boss guard, clear and victory
     --gates          Gate routes, Contract/Boons, responsive layout
+    --endless        Endless Cursed Contracts: wave-50 preview and opt-in,
+                     depth scaling, replacement, cap, save round-trip,
+                     results/history, wave-50 boss Gate, guest handlers
+    --arsenal        v2.5 mechanics: Absolute Zero freeze/shatter, Carpet Bomb
+                     bomblets, Breach Volley bolts and shield break, RECKLESS
+                     and HARVESTER stat and drop checks
     --contract       All 10 Contracts, effects and Gate rewards
     --threat         Threat unlock ladder, clamping and titles
     --daily          Local Daily seed, route, 1x lock and bank-once rule
@@ -1257,6 +1342,9 @@ TEST FLAGS
     --coop-lobby-gate  Headless two-process lobby handshake (tests/coop_lobby.ps1)
     --coop-gate      Headless two-process co-op run gate; --coop-quit adds the
                      host-quit / guest run-over check (tests/coop_gate.ps1)
+    --coop-endless   Headless two-process co-op Cursed Contract gate: host
+                     opens the wave-50 Gate, guest sees the read-only preview,
+                     host's choice is mirrored (tests/coop_endless_gate.ps1)
 
     Web-only query strings: ?bench30=1, ?audiotest=1, ?audiowatch=1,
     ?daily=YYYYMMDD
@@ -1357,6 +1445,13 @@ TEST FLAGS
              Contracts) now share one row instead of cascading diagonally down
              the pane and pushing Recent Runs and Biome Bests off the bottom;
              --lobby asserts the band cards share a row and stay in the column.
+     2.5.0    The Arsenal. Three evolutions (Absolute Zero, Carpet Bomb,
+             Breach Volley), two pacts (RECKLESS, HARVESTER), Endless Cursed
+             Contracts every 10 waves past 40 (starting wave 50, opt-in,
+             depths 1-3, host-synced in co-op), balance pass, Codex paged
+             evolutions and Cursed Contracts strip, records/HUD/death/profile
+             markers, additive save fields, --endless / --arsenal /
+             --coop-endless harnesses.
      Online   Optional Supabase layer: global TODAY'S DAILY and ALL-TIME DESCENT
              leaderboards, automatic run submission, device-key identity with
              editable name, cloud save backup/restore and the ONLINE LADDER
@@ -1381,8 +1476,10 @@ server-authoritative simulation remain out of scope.
           six-step event track, badge + title and local season records.
           Winterfest keeps its cards, bosses, gifts and progress.
 
-    v2.5  The Arsenal
-          More evolutions, pacts and Cursed Contracts.
+    v2.5  The Arsenal  [SHIPPED as 2.5.0]
+          Three evolutions (Absolute Zero, Carpet Bomb, Breach Volley), two
+          pacts (RECKLESS, HARVESTER) and Endless Cursed Contracts every 10
+          waves past 40 (starting wave 50).
 
     v2.6  Mastery & Polish
           Full keyboard and gamepad input remapping, dynamic layered audio

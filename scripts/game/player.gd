@@ -165,7 +165,9 @@ func _physics_process(delta: float) -> void:
 	if not coop_no_sim and regen > 0.0 and float(GameState.run.get("hp", 0.0)) < float(GameState.run.get("max_hp", 1.0)):
 		regen_accum += regen * delta
 		if regen_accum >= 0.5:
-			GameState.heal_player(regen_accum)
+			# hp_regen already carries the healing multipliers; applying them
+			# again here made regen pay the penalty twice.
+			GameState.heal_player(regen_accum, false)
 			regen_accum = 0.0
 
 	# Orbiting blades.

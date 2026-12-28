@@ -372,6 +372,61 @@ const UPGRADES := {
 			"chain_add": 0.15
 		}
 	},
+	# --- v2.5 The Arsenal evolutions --------------------------------------
+	"absolute_zero": {
+		"name": "Absolute Zero",
+		"icon": "zero",
+		"color": "#74c0fc",
+		"flavor": "Frost Rounds + Cryo Nova, frozen into a single point.",
+		"max_stacks": 1,
+		"weight": 14,
+		"evolution": true,
+		"requires": {
+			"slow_on_hit": 3,
+			"cryo_nova": 2
+		},
+		"effects": {
+			"evolve_absolute_zero": 1,
+			"cryo_add": 1,
+			"slow_add": 0.08
+		}
+	},
+	"carpet_bomb": {
+		"name": "Carpet Bomb",
+		"icon": "carpet",
+		"color": "#ffa94d",
+		"flavor": "Explosive Rounds + Cluster Payload. One blast becomes a field of them.",
+		"max_stacks": 1,
+		"weight": 14,
+		"evolution": true,
+		"requires": {
+			"explosive_rounds": 3,
+			"cluster_payload": 2
+		},
+		"effects": {
+			"evolve_carpet_bomb": 1,
+			"explosive_add": 0.5,
+			"cluster_add": 1
+		}
+	},
+	"breach_volley": {
+		"name": "Breach Volley",
+		"icon": "breach",
+		"color": "#ff9f6b",
+		"flavor": "AP Rounds + Sunder Rounds. Three bolts, one broken guard.",
+		"max_stacks": 1,
+		"weight": 14,
+		"evolution": true,
+		"requires": {
+			"pierce_up": 3,
+			"sunder_rounds": 2
+		},
+		"effects": {
+			"evolve_breach_volley": 1,
+			"pierce_add": 1,
+			"sunder_add": 1
+		}
+	},
 	# --- v1.9 Descent cards ------------------------------------------------
 	"grave_ward": {
 		"name": "Grave Ward", "icon": "armor", "color": "#d8dee9",
@@ -710,6 +765,9 @@ func _evolution_value_text(id: String) -> String:
 		"storm_engine": return "Shockwaves chain twice\n+15% chain rate"
 		"ossuary_colossus": return "+10 Armor\n+120 max HP\n+10% damage reduction"
 		"requiem_engine": return "+1 shockwave power\n+30 shield\n+5% damage reduction"
+		"absolute_zero": return "4 cold hits freeze zombies\nFrozen take +25% damage\nKills shatter for 75% in a burst"
+		"carpet_bomb": return "Explosions scatter 4 delayed bomblets\nBomblets: 45% radius, 28% damage"
+		"breach_volley": return "Each shot becomes 3 bolts\nBolts pierce +1 and break shields\nMarked targets take +15% damage"
 		_: return "Evolves this weapon path"
 
 func pick_weighted(ids: Array, rng: RandomNumberGenerator = null) -> String:
@@ -774,6 +832,12 @@ func format_effect(key: String, v: float) -> String:
 		"evolve_inferno": return "EVOLUTION: explosions become infernos"
 		"evolve_railgun": return "EVOLUTION: shots become railgun rounds"
 		"evolve_storm": return "EVOLUTION: shockwaves chain twice"
+		"evolve_absolute_zero": return "EVOLUTION: cold hits freeze and shatter"
+		"evolve_carpet_bomb": return "EVOLUTION: explosions scatter bomblets"
+		"evolve_breach_volley": return "EVOLUTION: shots become a three-bolt volley"
+		"healing_pct": return "%s%% healing" % _num(v * 100.0, 0)
+		"soul_drop_chance_add": return "+%s%% Soul drop chance" % _num(v * 100.0, 0)
+		"soul_drop_value_add": return "+%s Soul per drop" % _num(v, 0)
 		# v2.1 skill-tree keys (Chaos draft odds, Descent payouts).
 		"chest_pct": return "+%s%% chest chance" % _num(v * 100.0, 0)
 		"golden_pct": return "+%s%% Golden Zombie chance" % _num(v * 100.0, 0)

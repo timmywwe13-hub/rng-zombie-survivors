@@ -408,10 +408,13 @@ func _draw() -> void:
 			tags.append(pact_text)
 		if boon_count > 0:
 			tags.append("%d BOON%s" % [boon_count, "" if boon_count == 1 else "S"])
+		var cursed: Dictionary = GameState.run.get("cursed_contract", {})
+		if not cursed.is_empty():
+			tags.append("CURSED: %s D%d" % [String(cursed.get("name", "")).to_upper(), int(cursed.get("depth", 1))])
 		if Seasonal.is_active():
 			tags.append(String(Seasonal.active().get("hud_tag", "EVENT")))
 		var sub := "  ·  ".join(tags) if not tags.is_empty() else "SURVIVE THE HORDE"
-		var tag_col := Color(String(Seasonal.active().get("hud_color", "#94c8eb"))) if Seasonal.is_active() else Color(0.42, 0.5, 0.6)
+		var tag_col := Color("#ff8787") if not cursed.is_empty() else (Color(String(Seasonal.active().get("hud_color", "#94c8eb"))) if Seasonal.is_active() else Color(0.42, 0.5, 0.6))
 		UiKit.draw_text_center(self, sub, Vector2(tracker.get_center().x, tracker.position.y + 86), 8, tag_col)
 	# --------------------------------------------------------------- run souls
 	var souls_w := souls.size.x

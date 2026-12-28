@@ -32,6 +32,20 @@ const PACTS := {
 "desc": "Become the wall the horde breaks against.",
 "effects": {"max_hp_pct": 0.40, "armor_add": 4.0, "move_speed_pct": -0.20, "damage_pct": -0.10},
 },
+"pact_reckless": {
+"name": "RECKLESS", "icon": "damage", "color": "#ff8787",
+"bonus": "+60% damage, +20% fire rate",
+"cost": "-40% max HP, -30% healing",
+"desc": "Spend your body like ammunition. There is always more where it came from.",
+"effects": {"damage_pct": 0.60, "fire_rate_pct": 0.20, "max_hp_pct": -0.40, "healing_pct": -0.30},
+},
+"pact_harvester": {
+"name": "HARVESTER", "icon": "soul", "color": "#ffd8a8",
+"bonus": "+6% Soul drop chance, +1 Soul per drop",
+"cost": "-20% damage, -15% max HP",
+"desc": "The horde is a crop. Carry a bigger sack and a smaller gun.",
+"effects": {"soul_drop_chance_add": 0.06, "soul_drop_value_add": 1.0, "damage_pct": -0.20, "max_hp_pct": -0.15},
+},
 }
 
 const NO_PACT := ""

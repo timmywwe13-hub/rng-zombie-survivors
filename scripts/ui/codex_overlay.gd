@@ -30,6 +30,10 @@ var _bestiary_page := 0
 const BESTIARY_COLS := 4
 const BESTIARY_MIN_CARD_H := 80.0
 const BESTIARY_MAX_CARD_H := 112.0
+## v2.5: nine evolutions no longer fit in one row. The tab is a grid (3x2 wide,
+## 1x3 on a phone) with UP/DOWN paging.
+var _evo_page := 0
+const EVO_GAP := 10.0
 
 ## v2.4 season framework: one Codex tab per registered season, between the
 ## Bestiary and the Awards. A third event adds its tab from data alone.
@@ -97,6 +101,7 @@ func _set_tab(index: int) -> void:
 	var next := clampi(index, 0, _tabs.size() - 1)
 	if next != tab:
 		_bestiary_page = 0
+		_evo_page = 0
 	tab = next
 	AudioManager.play("ui")
 	_refresh_tabs()
@@ -153,9 +158,15 @@ func _input(event: InputEvent) -> void:
 			if tab == 2:
 				_bestiary_turn(-1)
 				get_viewport().set_input_as_handled()
+			elif tab == 1:
+				_evolution_turn(-1)
+				get_viewport().set_input_as_handled()
 		KEY_DOWN, KEY_S:
 			if tab == 2:
 				_bestiary_turn(1)
+				get_viewport().set_input_as_handled()
+			elif tab == 1:
+				_evolution_turn(1)
 				get_viewport().set_input_as_handled()
 		KEY_TAB:
 			_set_tab((tab + 1) % _tabs.size())
@@ -223,14 +234,18 @@ func _draw() -> void:
 	for sid in season_ids:
 		var prog := Seasonal.codex_progress(String(sid))
 		footer_parts.append("%d/%d %s" % [int(prog.found), int(prog.total), Seasonal.codex_tab(String(sid))])
-	footer_parts.append("CONTRACTS %d/%d  THREAT T%d  AWARDS %d/%d" % [
-		seen_contracts.size(), DescentDatabase.CONTRACTS.size(), int(descent.get("threat_unlocked", 0)),
+	var seen_cursed: Array = descent.get("cursed_seen", [])
+	footer_parts.append("CONTRACTS %d/%d  CURSED %d/%d  THREAT T%d  AWARDS %d/%d" % [
+		seen_contracts.size(), DescentDatabase.CONTRACTS.size(),
+		seen_cursed.size(), DescentDatabase.CURSED_CONTRACTS.size(), int(descent.get("threat_unlocked", 0)),
 		GameState.achievements().size(), AchievementDatabase.count()])
 	UiKit.draw_text(self, " ".join(footer_parts),
 		Vector2(p.position.x + 34, fy), 8, Color(0.58, 0.68, 0.78))
 	if Mobile == null or not Mobile.touch_ui:
 		var hint := "LEFT / RIGHT  SWITCH     ESC  CLOSE"
 		if tab == 2 and _bestiary_page_count(_codex_body()) > 1:
+			hint = "LEFT / RIGHT  SWITCH     UP / DOWN  PAGE     ESC  CLOSE"
+		elif tab == 1 and _evolution_page_count(_codex_body()) > 1:
 			hint = "LEFT / RIGHT  SWITCH     UP / DOWN  PAGE     ESC  CLOSE"
 		UiKit.draw_text_right(self, hint, Vector2(p.end.x - 34, fy), 9, Color(0.38, 0.48, 0.58))
 
@@ -286,16 +301,24 @@ func _draw_award_card(id: String, r: Rect2) -> void:
 func _draw_descent(area: Rect2) -> void:
 	var descent: Dictionary = SaveManager.data.get("descent", {})
 	var seen: Array = descent.get("contracts_seen", [])
+	var seen_cursed: Array = descent.get("cursed_seen", [])
 	var unlocked := int(descent.get("threat_unlocked", 0))
 	var cleared := int(descent.get("threat_cleared", -1))
 	var titles: Array = descent.get("titles", [])
 	var active_tier := int(GameState.run.get("threat", 0)) if GameState.is_run_active() else int(descent.get("threat_selected", 0))
 
-	# Contracts: two columns, five rows, risk-coloured cards.
-	var left_w := area.size.x * 0.58
+	# Contracts: two columns, five rows, risk-coloured cards. v2.5 adds a
+	# Cursed Contracts strip under them (Endless waves 50+).
+	var narrow := area.size.x < 640.0
+	var left_w := area.size.x * 0.64
 	var gap := 8.0
 	var cw := (left_w - gap) * 0.5
-	var ch := clampf((area.size.y - 28.0 - gap * 4.0) / 5.0, 40.0, 66.0)
+	var cursed_ids: Array = DescentDatabase.CURSED_CONTRACTS.keys()
+	var cursed_cols := 3 if narrow else 5
+	var cursed_rows := int(ceil(float(cursed_ids.size()) / float(cursed_cols)))
+	var cursed_card_h := 44.0 if narrow else 72.0
+	var cursed_block_h := 14.0 + float(cursed_rows) * cursed_card_h + float(cursed_rows - 1) * 4.0 + 6.0
+	var ch := clampf((area.size.y - 20.0 - cursed_block_h - gap * 4.0) / 5.0, 28.0, 60.0)
 	UiKit.draw_text(self, "CONTRACTS  /  %d OF %d SEEN" % [seen.size(), DescentDatabase.CONTRACTS.size()],
 		Vector2(area.position.x, area.position.y + 2), 9, Color(0.88, 0.62, 0.38))
 	UiKit.draw_text_right(self, "Offered at a Gate. The rule is binding until the run ends.",
@@ -313,16 +336,52 @@ func _draw_descent(area: Rect2) -> void:
 		UiKit.draw_panel(self, r, Color(0.035, 0.045, 0.058, 0.94), Color(accent.r, accent.g, accent.b, 0.30 if known else 0.12), 8, 1)
 		draw_rect(Rect2(r.position.x + 1, r.position.y + 1, 3, r.size.y - 2),
 			Color(accent.r, accent.g, accent.b, 0.85 if known else 0.22))
-		UiKit.draw_text(self, String(c.get("name", id)).to_upper(), Vector2(r.position.x + 12, r.position.y + 15),
-			10, Color("#e6edf6") if known else Color(0.58, 0.65, 0.72))
-		UiKit.draw_text_right(self, "RISK %d" % risk, Vector2(r.end.x - 10, r.position.y + 14), 7, accent)
-		UiKit.draw_text(self, String(c.get("rule", "")), Vector2(r.position.x + 12, r.position.y + 29),
+		UiKit.draw_text(self, String(c.get("name", id)).to_upper(), Vector2(r.position.x + 12, r.position.y + 14),
+			9, Color("#e6edf6") if known else Color(0.58, 0.65, 0.72))
+		UiKit.draw_text_right(self, "RISK %d" % risk, Vector2(r.end.x - 10, r.position.y + 13), 7, accent)
+		UiKit.draw_text(self, String(c.get("rule", "")), Vector2(r.position.x + 12, r.position.y + 26),
 			7, Color(0.56, 0.64, 0.72) if known else Color(0.38, 0.45, 0.52),
 			HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 22.0)
-		if r.size.y >= 54.0:
+		if r.size.y >= 44.0:
 			UiKit.draw_text(self, "+%d%% SOULS%s" % [int(round(float(c.get("souls", 0.0)) * 100.0)), "" if known else "  /  UNSEEN"],
-				Vector2(r.position.x + 12, r.end.y - 10), 7,
+				Vector2(r.position.x + 12, r.end.y - 7), 7,
 				Color(accent.r, accent.g, accent.b, 0.8) if known else Color(0.38, 0.45, 0.52))
+
+	# v2.5 Cursed Contracts strip: one row of five on desktop, 3x2 on a phone.
+	var cy := area.position.y + 20.0 + 5.0 * (ch + gap) + 2.0
+	UiKit.draw_text(self, "CURSED CONTRACTS  /  %d OF %d SEEN  /  ENDLESS WAVES 50+" % [
+		seen_cursed.size(), cursed_ids.size()], Vector2(area.position.x, cy + 8), 8, Color("#ff8787"))
+	var cgap := 6.0
+	var ccw := (left_w - cgap * float(cursed_cols - 1)) / float(cursed_cols)
+	for i in cursed_ids.size():
+		var cid := String(cursed_ids[i])
+		var cdef: Dictionary = DescentDatabase.CURSED_CONTRACTS[cid]
+		var ccol := i % cursed_cols
+		var crow := int(i / cursed_cols)
+		var cr := Rect2(area.position.x + ccol * (ccw + cgap), cy + 14.0 + crow * (cursed_card_h + 4.0), ccw, cursed_card_h)
+		var cknown := cid in seen_cursed
+		var cacc := Color("#ff8787") if cknown else Color(0.42, 0.46, 0.52)
+		UiKit.draw_panel(self, cr, Color(0.06, 0.03, 0.04, 0.94), Color(cacc.r, cacc.g, cacc.b, 0.34 if cknown else 0.14), 7, 1)
+		draw_rect(Rect2(cr.position.x + 1, cr.position.y + 1, 3, cr.size.y - 2),
+			Color(cacc.r, cacc.g, cacc.b, 0.85 if cknown else 0.22))
+		UiKit.draw_text(self, String(cdef.get("name", cid)).to_upper(), Vector2(cr.position.x + 9, cr.position.y + 12),
+			7, Color("#ffe3e3") if cknown else Color(0.58, 0.62, 0.68), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 30.0)
+		UiKit.draw_text_right(self, "D1-%d" % DescentDatabase.CURSED_MAX_DEPTH, Vector2(cr.end.x - 6, cr.position.y + 11), 6, cacc)
+		if not narrow:
+			var rules: Array = cdef.get("rules", [])
+			var rule_text := String(rules[0]) if not rules.is_empty() else ""
+			UiKit.draw_wrapped(self, rule_text, Vector2(cr.position.x + 9, cr.position.y + 23), cr.size.x - 14.0, 6,
+				Color(0.62, 0.68, 0.74) if cknown else Color(0.4, 0.45, 0.5))
+			var souls_arr: Array = cdef.get("souls", [])
+			if not souls_arr.is_empty():
+				var soul_bits: Array = []
+				for sv in souls_arr:
+					soul_bits.append("%d" % int(round(float(sv) * 100.0)))
+				UiKit.draw_text(self, "+%s%% SOULS" % "/".join(soul_bits),
+					Vector2(cr.position.x + 9, cr.end.y - 7), 7,
+					Color(cacc.r, cacc.g, cacc.b, 0.85) if cknown else Color(0.38, 0.42, 0.48))
+		else:
+			UiKit.draw_text(self, "D1-%d" % DescentDatabase.CURSED_MAX_DEPTH, Vector2(cr.position.x + 9, cr.position.y + 24), 6, cacc)
 
 	# Right column: the new biomes, the Threat ladder, and earned titles.
 	var rx := area.position.x + left_w + 18.0
@@ -610,58 +669,108 @@ func _draw_synergy_card(syn: Dictionary, r: Rect2, unlocked: bool) -> void:
 		draw_circle(Vector2(dot_x, r.end.y - 15), 4.0, accent if unlocked else Color(1, 1, 1, 0.12))
 		dots += 1
 
+func _evolution_cols(area: Rect2) -> int:
+	return 3 if area.size.x >= 640.0 else 1
+
+func _evolution_rows(area: Rect2) -> int:
+	return 2 if _evolution_cols(area) == 3 else 3
+
+func _evolution_page_count(area: Rect2) -> int:
+	var per_page := _evolution_cols(area) * _evolution_rows(area)
+	return maxi(1, int(ceil(float(UpgradeDatabase.evolution_ids().size()) / float(per_page))))
+
+func _evolution_turn(step: int) -> void:
+	var pages := _evolution_page_count(_codex_body())
+	var next := clampi(_evo_page + step, 0, pages - 1)
+	if next != _evo_page:
+		_evo_page = next
+		AudioManager.play("ui")
+		queue_redraw()
+
+## The rects of the evolution cards on the current page, in id order. Shared by
+## the draw pass and the --codex harness so both agree on the grid.
+func _evolution_card_rects(area: Rect2) -> Array:
+	var ids := UpgradeDatabase.evolution_ids()
+	var cols := _evolution_cols(area)
+	var rows := _evolution_rows(area)
+	var per_page := cols * rows
+	var pages := maxi(1, int(ceil(float(ids.size()) / float(per_page))))
+	_evo_page = clampi(_evo_page, 0, pages - 1)
+	var gap := EVO_GAP
+	var card_w := (area.size.x - gap * float(cols - 1)) / float(cols)
+	var card_h := (area.size.y - 22.0 - gap * float(rows - 1)) / float(rows)
+	var out: Array = []
+	var start := _evo_page * per_page
+	for i in range(start, mini(ids.size(), start + per_page)):
+		var local := i - start
+		var col := local % cols
+		var row := int(local / cols)
+		out.append({
+			"id": String(ids[i]),
+			"rect": Rect2(area.position.x + col * (card_w + gap), area.position.y + 20.0 + row * (card_h + gap), card_w, card_h),
+		})
+	return out
+
 func _draw_evolutions(area: Rect2) -> void:
 	var ids := UpgradeDatabase.evolution_ids()
 	var found := GameState.discovered_evolutions()
-	var gap := 16.0
-	var card_w := (area.size.x - gap * float(ids.size() - 1)) / float(maxi(1, ids.size()))
-	var card_h := minf(340.0, area.size.y - 34.0)
-	UiKit.draw_text(self, "EVOLUTION PATHS", Vector2(area.position.x, area.position.y + 2), 9, Color(0.78, 0.64, 0.38))
-	UiKit.draw_text_right(self, "Own the recipe at the listed ranks, then take the evolution card.", Vector2(area.end.x, area.position.y + 2), 9, Color(0.4, 0.5, 0.6))
-	for i in ids.size():
-		var id := String(ids[i])
+	var pages := _evolution_page_count(area)
+	var cards := _evolution_card_rects(area)
+	UiKit.draw_text(self, "EVOLUTION PATHS  /  %d OF %d DISCOVERED" % [found.size(), ids.size()],
+		Vector2(area.position.x, area.position.y + 2), 9, Color(0.78, 0.64, 0.38))
+	if pages > 1:
+		UiKit.draw_text_right(self, "PAGE %d / %d  ·  UP / DOWN TO PAGE" % [_evo_page + 1, pages],
+			Vector2(area.end.x, area.position.y + 2), 9, Color(0.4, 0.5, 0.6))
+	else:
+		UiKit.draw_text_right(self, "Own the recipe at the listed ranks, then take the evolution card.",
+			Vector2(area.end.x, area.position.y + 2), 9, Color(0.4, 0.5, 0.6))
+	for entry in cards:
+		var id := String(entry.id)
 		var def: Dictionary = UpgradeDatabase.get_upgrade(id)
-		var r := Rect2(area.position.x + i * (card_w + gap), area.position.y + 18.0, card_w, card_h)
-		_draw_evolution_card(id, def, r, id in found)
+		_draw_evolution_card(id, def, entry.rect, id in found)
 
 func _draw_evolution_card(id: String, def: Dictionary, r: Rect2, unlocked: bool) -> void:
 	var accent := Color("#ffb86b") if unlocked else Color(0.38, 0.48, 0.55)
 	var border := Color(accent.r, accent.g, accent.b, 0.5 if unlocked else 0.18)
-	UiKit.draw_panel(self, r, Color(0.055, 0.058, 0.044, 0.96) if unlocked else Color(0.028, 0.04, 0.052, 0.92), border, 12, 1)
+	UiKit.draw_panel(self, r, Color(0.055, 0.058, 0.044, 0.96) if unlocked else Color(0.028, 0.04, 0.052, 0.92), border, 10, 1)
 	draw_rect(Rect2(r.position.x + 1, r.position.y + 1, r.size.x - 2, 3), Color(accent.r, accent.g, accent.b, 0.8 if unlocked else 0.25))
-	UiKit.draw_text(self, "EVOLUTION", Vector2(r.position.x + 16, r.position.y + 24), 9, accent)
-	UiKit.draw_text_right(self, "DISCOVERED" if unlocked else "LOCKED", Vector2(r.end.x - 14, r.position.y + 24), 8, accent)
-	# Cards can be shorter than the 340-unit reference on phones; squeeze the
-	# internal rhythm with them so nothing lands outside the card.
-	var k := clampf(r.size.y / 340.0, 0.62, 1.0)
-	var ic := Vector2(r.position.x + r.size.x * 0.5, r.position.y + 78.0 * k)
-	draw_circle(ic, 38.0 * k, Color(accent.r, accent.g, accent.b, 0.07))
-	draw_arc(ic, 31.0 * k, 0, TAU, 34, Color(accent.r, accent.g, accent.b, 0.34), 1.2, true)
-	UiKit.draw_icon(self, ic, 19.0 * k, Color(String(def.get("color", "#ffb86b"))), String(def.get("icon", "damage")))
-	UiKit.draw_text_center(self, String(def.get("name", id)).to_upper(), Vector2(ic.x, r.position.y + 132.0 * k), 17, Color("#ffe1b8") if unlocked else Color(0.72, 0.79, 0.85))
-	UiKit.draw_wrapped_center(self, String(def.get("flavor", "")), Vector2(r.position.x + 12.0, r.position.y + 154.0 * k),
-		r.size.x - 24.0, 8, Color(0.48, 0.56, 0.64))
+	var compact := r.size.y < 140.0
+	var pad := 12.0
+	UiKit.draw_text(self, "EVOLUTION", Vector2(r.position.x + pad, r.position.y + 15), 8, accent)
+	UiKit.draw_text_right(self, "DISCOVERED" if unlocked else "LOCKED", Vector2(r.end.x - pad, r.position.y + 15), 7, accent)
+	var icon_r := 15.0 if compact else 19.0
+	var ic := Vector2(r.position.x + pad + icon_r + 2.0, r.position.y + (36.0 if compact else 44.0))
+	draw_circle(ic, icon_r + 5.0, Color(accent.r, accent.g, accent.b, 0.07))
+	draw_arc(ic, icon_r + 2.0, 0, TAU, 24, Color(accent.r, accent.g, accent.b, 0.34), 1.2, true)
+	UiKit.draw_icon(self, ic, icon_r * 0.62, Color(String(def.get("color", "#ffb86b"))), String(def.get("icon", "damage")))
+	var tx := ic.x + icon_r + 8.0
+	var tw := r.end.x - tx - pad
+	UiKit.draw_text(self, String(def.get("name", id)).to_upper(), Vector2(tx, r.position.y + (27.0 if compact else 34.0)),
+		12 if compact else 15, Color("#ffe1b8") if unlocked else Color(0.72, 0.79, 0.85), HORIZONTAL_ALIGNMENT_LEFT, tw)
+	UiKit.draw_wrapped(self, String(def.get("flavor", "")), Vector2(tx, r.position.y + (39.0 if compact else 50.0)),
+		tw, 7, Color(0.48, 0.56, 0.64))
 	# Requirement rows. Current stack count makes this useful during a run.
 	var requires: Dictionary = def.get("requires", {})
-	var ry := r.position.y + 192.0 * k
-	UiKit.draw_text(self, "PATH", Vector2(r.position.x + 16, ry), 8, Color(0.48, 0.58, 0.66))
-	ry += 16.0
+	var ry := r.position.y + (62.0 if compact else 84.0)
+	var step := 12.0 if compact else 17.0
+	var running := not GameState.run_upgrades.is_empty()
 	for rid in requires:
 		var req_def: Dictionary = UpgradeDatabase.get_upgrade(String(rid))
 		var need := int(requires[rid])
 		var have := _stack_count(String(rid))
-		var running := not GameState.run_upgrades.is_empty()
 		var row_c := Color("#9ae6b4") if have >= need else Color(0.52, 0.6, 0.68)
-		UiKit.draw_text(self, String(req_def.get("name", rid)).to_upper(), Vector2(r.position.x + 16, ry), 9, row_c)
+		UiKit.draw_text(self, String(req_def.get("name", rid)).to_upper(), Vector2(r.position.x + pad, ry), 8, row_c)
 		var rank_text := ("%d / %d" % [mini(have, need), need]) if running else ("x%d" % need)
-		UiKit.draw_text_right(self, rank_text, Vector2(r.end.x - 16, ry), 9, row_c)
-		UiKit.draw_progress(self, Rect2(r.position.x + 16, ry + 6, r.size.x - 32, 4),
+		UiKit.draw_text_right(self, rank_text, Vector2(r.end.x - pad, ry), 8, row_c)
+		UiKit.draw_progress(self, Rect2(r.position.x + pad, ry + 5.0, r.size.x - pad * 2.0, 3.0),
 			clampf(float(have) / float(maxi(1, need)), 0.0, 1.0), accent if have >= need else Color(0.26, 0.34, 0.4), Color(0.02, 0.03, 0.04), 2)
-		ry += 24.0 * k
-	UiKit.draw_text(self, "EFFECT", Vector2(r.position.x + 16, r.position.y + 282.0 * k), 8, Color(0.48, 0.58, 0.66))
-	UiKit.draw_wrapped(self, _evolution_effect_text(id), Vector2(r.position.x + 16, r.position.y + 300.0 * k),
-		r.size.x - 32.0, 8, Color(0.76, 0.84, 0.9) if unlocked else Color(0.56, 0.64, 0.72))
-	UiKit.draw_text(self, "Card appears once both ranks are met.", Vector2(r.position.x + 16, r.position.y + 330.0 * k), 8, Color(0.38, 0.46, 0.54))
+		ry += step
+	var ey := r.position.y + (88.0 if compact else 122.0)
+	if not compact:
+		UiKit.draw_text(self, "EFFECT", Vector2(r.position.x + pad, ey), 7, Color(0.48, 0.58, 0.66))
+		ey += 11.0
+	UiKit.draw_wrapped(self, _evolution_effect_text(id), Vector2(r.position.x + pad, ey),
+		r.size.x - pad * 2.0, 7, Color(0.76, 0.84, 0.9) if unlocked else Color(0.56, 0.64, 0.72))
 
 func _stack_count(id: String) -> int:
 	if GameState.run_upgrades.is_empty():
@@ -673,6 +782,9 @@ func _evolution_effect_text(id: String) -> String:
 		"railgun_engine": return "Shots pierce 8 targets; +18% damage and speed."
 		"storm_engine": return "Shockwaves chain a second time; +15% chain rate."
 		"sawblade": return "Blades hit 70% harder with a wider orbit; +1 blade."
+		"absolute_zero": return "Cold hits build chill; 4 stacks freeze for 1.4s. Frozen take +25% damage; kills shatter for 75% in a 120 radius."
+		"carpet_bomb": return "Explosions scatter 4 delayed bomblets (45% radius, 28% damage). Up to 10 carpets queued."
+		"breach_volley": return "Each shot becomes 3 bolts (+1 pierce, 85% range). Bolts break shields for 2.5s and mark targets for +15% damage."
 	var def: Dictionary = UpgradeDatabase.get_upgrade(id)
 	var parts: Array = []
 	for key in def.get("effects", {}):

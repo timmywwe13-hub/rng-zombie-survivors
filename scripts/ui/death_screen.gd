@@ -235,22 +235,29 @@ func _draw() -> void:
 	draw_line(Vector2(lx, ly - 4), Vector2(lx + lw, ly - 4), Color(1, 1, 1, 0.07), 1.0)
 	UiKit.draw_text(self, "Soul multiplier", Vector2(lx, ly + 16), 12, Color(0.52, 0.6, 0.7))
 	UiKit.draw_text_right(self, "x%.2f" % float(results.get("soul_mult", 1.0)), Vector2(lx + lw, ly + 16), 12, Color("#5eead4"))
-	var bonus_rows := 0
+	var bonus_rows: Array = []
 	var threat_bonus := (float(results.get("threat_soul_mult", 1.0)) - 1.0) * 100.0
 	if absf(threat_bonus) >= 0.5:
-		UiKit.draw_text(self, "Threat %d" % int(results.get("threat", 0)), Vector2(lx, ly + 32), 10, Color(0.6, 0.68, 0.78))
-		UiKit.draw_text_right(self, "+%d%% Souls" % int(round(threat_bonus)), Vector2(lx + lw, ly + 32), 10, Color("#fca5a5"))
-		bonus_rows += 1
+		bonus_rows.append(["Threat %d" % int(results.get("threat", 0)), threat_bonus, Color("#fca5a5")])
 	var contract_bonus := (float(results.get("contract_soul_mult", 1.0)) - 1.0) * 100.0
 	if absf(contract_bonus) >= 0.5:
-		UiKit.draw_text(self, "Contracts", Vector2(lx, ly + 32 + bonus_rows * 15), 10, Color(0.6, 0.68, 0.78))
-		UiKit.draw_text_right(self, "+%d%% Souls" % int(round(contract_bonus)), Vector2(lx + lw, ly + 32 + bonus_rows * 15), 10, Color("#fdba74"))
-		bonus_rows += 1
-	var total_card := Rect2(lx, ly + 30 + bonus_rows * 15, lw + 8, 78)
+		bonus_rows.append(["Contracts", contract_bonus, Color("#fdba74")])
+	var cursed_bonus := (float(results.get("cursed_soul_mult", 1.0)) - 1.0) * 100.0
+	if absf(cursed_bonus) >= 0.5:
+		bonus_rows.append(["Cursed Contract", cursed_bonus, Color("#ff8787")])
+	# Three bonus rows (Threat + Contract + Curse) need a tighter rhythm so the
+	# total card still clears the footer line.
+	var bonus_step := 15.0 if bonus_rows.size() <= 2 else 13.0
+	for i in bonus_rows.size():
+		var br: Array = bonus_rows[i]
+		UiKit.draw_text(self, String(br[0]), Vector2(lx, ly + 32 + i * bonus_step), 10, Color(0.6, 0.68, 0.78))
+		UiKit.draw_text_right(self, "+%d%% Souls" % int(round(float(br[1]))), Vector2(lx + lw, ly + 32 + i * bonus_step), 10, br[2])
+	var total_h := 78.0 if bonus_rows.size() <= 2 else 60.0
+	var total_card := Rect2(lx, ly + 30 + bonus_rows.size() * bonus_step, lw + 8, total_h)
 	UiKit.draw_panel(self, total_card, Color(0.1, 0.08, 0.03, 0.5), Color(1, 0.78, 0.3, 0.22), 10, 1)
-	UiKit.draw_text(self, _total_label(), Vector2(lx + 14, total_card.position.y + 20), 9, Color(0.8, 0.66, 0.36))
-	UiKit.draw_text(self, _fmt(int(round(animated_total))), Vector2(lx + 14, total_card.position.y + 60), 36, Color("#fbbf24"))
-	UiKit.draw_text_right(self, _bank_note(), Vector2(total_card.position.x + total_card.size.x - 14, total_card.position.y + total_card.size.y - 14), 7, Color(0.5, 0.44, 0.3))
+	UiKit.draw_text(self, _total_label(), Vector2(lx + 14, total_card.position.y + (20.0 if total_h >= 78.0 else 15.0)), 9, Color(0.8, 0.66, 0.36))
+	UiKit.draw_text(self, _fmt(int(round(animated_total))), Vector2(lx + 14, total_card.position.y + (60.0 if total_h >= 78.0 else 47.0)), 36 if total_h >= 78.0 else 30, Color("#fbbf24"))
+	UiKit.draw_text_right(self, _bank_note(), Vector2(total_card.position.x + total_card.size.x - 14, total_card.position.y + total_card.size.y - (14.0 if total_h >= 78.0 else 9.0)), 7, Color(0.5, 0.44, 0.3))
 	# Right column: damage breakdown + lifetime.
 	var rx := x + w * 0.54
 	var rw := x + w - 54.0 - rx
@@ -268,6 +275,7 @@ func _draw() -> void:
 		["chain", "Chain lightning", Color("#d0bfff")],
 		["orbit", "Orbit blades", Color("#63e6be")],
 		["shockwave", "Shockwave", Color("#b197fc")],
+		["shatter", "Shatter", Color("#74c0fc")],
 	]
 	ry += 25.0
 	for s in sources:
@@ -325,6 +333,9 @@ func _context_line() -> String:
 	var boons: Array = results.get("boons", [])
 	if not contracts.is_empty():
 		parts.append("%d CONTRACT%s" % [contracts.size(), "" if contracts.size() == 1 else "S"])
+	var cursed: Dictionary = results.get("cursed_contract", {})
+	if not cursed.is_empty():
+		parts.append("CURSED: %s D%d" % [String(cursed.get("name", "")).to_upper(), int(cursed.get("depth", 1))])
 	if not boons.is_empty():
 		parts.append("%d BOON%s" % [boons.size(), "" if boons.size() == 1 else "S"])
 	return "  ·  ".join(parts)
@@ -436,6 +447,7 @@ func _draw_compact(vp: Vector2, x: float, y: float, w: float, h: float) -> void:
 		["chain", "Chain lightning", Color("#d0bfff")],
 		["orbit", "Orbit blades", Color("#63e6be")],
 		["shockwave", "Shockwave", Color("#b197fc")],
+		["shatter", "Shatter", Color("#74c0fc")],
 	]
 	var ry := top + 22.0
 	for s in sources:

@@ -1,17 +1,46 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 23 (2026-12-26)
-**Current release:** v2.4.4 - Blood Moon
-**Next milestone:** v2.5 - The Arsenal
-**After that:** v2.6 - Mastery & Polish
+**Roadmap revision:** 24 (2026-12-27)
+**Current release:** v2.5.0 - The Arsenal
+**Next milestone:** v2.6 - Mastery & Polish
+**After that:** none scheduled
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 22 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error. Revision 23 records the v2.4.4 patch: the RECORDS Descent band cards share one row again, and `--lobby` asserts it.
+This is revision 24 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error. Revision 23 records the v2.4.4 patch: the RECORDS Descent band cards share one row again, and `--lobby` asserts it. Revision 24 records the v2.5 The Arsenal milestone: three evolutions, two pacts, Endless Cursed Contracts, the balance pass, verification and docs.
 
-> **Latest check (2026-12-26):** v2.4.4 is merged to `main` at `355d244` and live on both game domains and the guide site. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
+> **Latest check (2026-12-27):** v2.5.0 is ready on branch `v2.5-the-arsenal` (PR against `main`, not merged or deployed; merge and deploy are the person's call). A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (v2.4.4):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.4.4**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.5.0):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.5.0**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+
+### Revision 24 - v2.5 The Arsenal (2026-12-27)
+
+The full v2.5 scope landed on branch `v2.5-the-arsenal`; nothing was cut.
+
+**Evolutions (3, all shipped):**
+
+- **Absolute Zero** (Frost Rounds x3 + Cryo Nova x2): 4 cold hits within 3 seconds freeze a non-boss zombie for 1.4 seconds (no move, no attack); frozen zombies take +25% damage and shatter on death for 75% of the last hit in a 120 radius, up to 6 targets, with an 8-shatter-per-frame cap. Bosses instead take a 35% slow for 1.5 seconds. Also +1 cryo and +8% slow. The freeze is a distinct payoff, not "more slow".
+- **Carpet Bomb** (Explosive Rounds x3 + Cluster Payload x2): every depth-0 explosion scatters 4 delayed bomblets (0.12 second stagger, 45% radius, 28% damage, 85% offset), capped at 10 waiting bomblets; depth-1 blasts still respect `EXPLOSION_MAX_TARGETS`. Also +0.5 explosion power and +1 cluster. One blast cannot clear a wave.
+- **Breach Volley** (AP Rounds x3 + Sunder Rounds x2): each shot becomes 3 bolts in a 5-degree fan at 52% damage, +1 pierce, 85% range and 95% speed. Hits mark the target (+15% damage taken for 2 seconds) and break its shield arc for 2.5 seconds. Also +1 pierce and +1 sunder. Railgun keeps its long-line identity (both can be owned and stack).
+
+**Pacts (2, both shipped):**
+
+- **RECKLESS**: +60% damage, +20% fire rate; -40% max HP, -30% healing (heals and regen floored at 20% of normal).
+- **HARVESTER**: +6% Soul drop chance, +1 Soul per drop; -20% damage, -15% max HP. The drop bonus is additive on the pickup roll and value, so it does not double-dip with Soulbound, TYCOON, MIDAS TOUCH or event multipliers; in co-op the drop roll uses the killer's stats.
+
+**Endless Cursed Contracts (shipped):**
+
+- Offered at Gates on waves 50, 60, 70, ... (never 40 or 41-49), opt-in with the toggle defaulting to DECLINE, one active per run (a new one replaces the old), stacking with the normal route Contract. The Daily never offers one.
+- Five contracts (Blood Price, Iron Veil, Swarmfall, Hunger, Ember Storm) with depths 1-3 (wave 50/60/70+), depth capped at 3, Cursed Souls bonus 20-55% on the end-of-run multiplier.
+- Wave-50+ act bosses open a Gate instead of a second clear. Co-op: the host previews and chooses; the guest sees a read-only preview and the host's choice is mirrored.
+- Save: additive `cursed_depth` (default 0) and `descent.cursed_seen` (default `[]`); run history records `cursed_depth` and `cursed_id`. Schema stays version 2.
+- UI: RECORDS gains a sixth band card (CURSED DEPTH); HUD and death screen show the active contract; death screen adds a Cursed Souls row and a Shatter damage source; Profile discovery adds a CURSED DEPTH row; Codex EVOLUTIONS is a paged grid (3x2 wide, 1x3 narrow) for 9 evolutions; Codex DESCENT adds a CURSED CONTRACTS strip.
+
+**Balance pass:** `--weapons` was cleaned up so the audit measures the synthetic build (stationary unkillable dummy ring, no auto-pick stat replacement, no chest drafts or spawns, fixed RNG seed and cooldown per phase, base bullet speed, Hot Load x3 for the Railgun phase). Flag-only evolution deltas on the same build (two runs, reproducible within ~1%): FROST_BASE 742 dps -> ABSOLUTE_ZERO 879 (+18%); EXPLOSIVE_BASE 2134 -> CARPET_BOMB 2109 (neutral in the ring, where the base blast already saturates the 10-target cap; the bomblets pay off in denser hordes and the card's +0.5 explosion power and +1 cluster are on top); AP_BASE 708 -> BREACH_VOLLEY 931 (+31%); RAILGUN 834 (+18%). Breach Volley's first pass at 52% per bolt measured +80% and was tuned down to 38% so it does not dominate. No existing card, evolution, pact, boss or biome number was changed. `--simlong --seed 7`, `--boss`, `--arsenal`, `--endless` and the co-op gates pass.
+
+**Verification:** `--meta` (version truth), `--codex`, `--migration`, `--lobby`, `--gates`, `--descent`, `--endless`, `--arsenal`, `--weapons`, `--simlong`, `--boss`, `--season`, `--eventmoon`, `--smoke`, `coop_endless` and the quick suite pass; online Descent submission is untouched (no protocol or snapshot codec changes).
+
+**Cuts:** none.
 
 ### Revision 18 - v2.4 decisions locked (2026-12-23)
 
@@ -78,23 +107,23 @@ A full playtest of v2.4.1 (quick suite, 31 bot sweeps across seeds/dates/pacts/t
 
 ---
 
-## What the game is now (v2.4.4 baseline)
+## What the game is now (v2.5.0 baseline)
 
 | Area | Current state |
 | --- | --- |
 | **Platforms** | Web (primary), desktop from the same Godot project, touch/mobile layout |
-| **Run loop** | Four Acts x 10 waves. Bosses at 10/20/30/40; Gates after Acts I-III; clear at 40; optional Endless at 41+. Solo Last Stand on the first lethal hit; co-op uses downed / bleed-out / partner revive and a party wipe ends the run. |
+| **Run loop** | Four Acts x 10 waves. Bosses at 10/20/30/40; Gates after Acts I-III; clear at 40; optional Endless at 41+. From wave 50 every 10th wave ends in a Gate that offers an opt-in Cursed Contract. Solo Last Stand on the first lethal hit; co-op uses downed / bleed-out / partner revive and a party wipe ends the run. |
 | **Arena** | 9200 x 9200 units (doubled from 4600 for two-player co-op) |
-| **Draft content** | 53 draft entries: 27 base cards, 8 Descent cards, 6 evolutions (4 base-line + 2 Descent), 6 Winterfest cards, 6 Blood Moon cards; 10 synergies |
+| **Draft content** | 56 draft entries: 27 base cards, 8 Descent cards, 9 evolutions (4 base-line + 2 Descent + 3 Arsenal), 6 Winterfest cards, 6 Blood Moon cards; 10 synergies |
 | **Enemies** | 10 standard enemies (Walker, Runner, Tank, Bulwark, Spitter, Burrower, Exploder, Shrieker, Censer, Stalker) plus the Golden Zombie; 8 bosses (Alpha Brute, Siege Warden, Krampus, Frost Monarch, Sanguine Stag, Mire Sovereign, Bellkeeper, Hollow Sun); 4 elite modifiers (Volatile, Hive, Plated, Frenzied) |
 | **Biomes** | Frostline, Ash Yard, Bone Orchard and The Hive in normal/Gate runs; Frostfall Village during Winterfest; Crimson Mire during Blood Moon |
-| **Meta** | 140-node, 5-branch skill tree (Offense, Defense, Utility, Chaos, Descent; 1,000+ ranks; 12 keystones); 12 rebirth upgrades; 4 pacts (Berserker, Windrunner, Soulbound, Bulwark); 3 build presets |
+| **Meta** | 140-node, 5-branch skill tree (Offense, Defense, Utility, Chaos, Descent; 1,000+ ranks; 12 keystones); 12 rebirth upgrades; 6 pacts (Berserker, Windrunner, Soulbound, Bulwark, Reckless, Harvester); 3 build presets |
 | **Season** | One data-driven season registry (`data/seasonal.gd`), one season active at a time on local time: Winterfest (December 1 - January 6) and Blood Moon (October 1 - October 31). Each has its own biome, two bosses, six cards, gifts, Codex tab and local records; Blood Moon adds a six-step event track, badge and title. No event rule (cut in revision 19). |
-| **Descent** | 10 Contracts, Threat 0-10, 4 titles (Bellbreaker, Sunless, Bell March, Nightfall), Boons, 3-route Gates, local UTC date-seeded Daily at Threat 2 and a local Daily archive |
-| **Lobby** | Four-pane Survivor Lobby; PLAY carries ONLINE LADDER and PARTY CO-OP cards; RECORDS carries LIVING GAME (backup, codes, archive); seven Codex tabs (SYNERGIES, EVOLUTIONS, BESTIARY, WINTERFEST, BLOOD MOON, AWARDS, DESCENT). The unmerged Lobby 2.0 branch redesigns this presentation. |
-| **Save** | JSON schema 2, defaults merge, `.bak` fallback, corrupt-file preservation, `--test-save` isolation; old saves upgrade additively; checksummed `rz-save` export/import; additive online identity block |
+| **Descent** | 10 Contracts, 5 Cursed Contracts (Endless, waves 50/60/70+, depths 1-3, one active per run), Threat 0-10, 4 titles (Bellbreaker, Sunless, Bell March, Nightfall), Boons, 3-route Gates, local UTC date-seeded Daily at Threat 2 and a local Daily archive |
+| **Lobby** | Four-pane Survivor Lobby; PLAY carries ONLINE LADDER and PARTY CO-OP cards; RECORDS carries LIVING GAME (backup, codes, archive) and a six-card Descent band (CURSED DEPTH added); seven Codex tabs (SYNERGIES, EVOLUTIONS, BESTIARY, WINTERFEST, BLOOD MOON, AWARDS, DESCENT). The unmerged Lobby 2.0 branch redesigns this presentation. |
+| **Save** | JSON schema 2, defaults merge, `.bak` fallback, corrupt-file preservation, `--test-save` isolation; old saves upgrade additively; checksummed `rz-save` export/import; additive online identity block; `cursed_depth` (default 0) and `descent.cursed_seen` (default `[]`) added in 2.5.0 |
 | **Online (optional)** | Supabase: global TODAY'S DAILY and ALL-TIME DESCENT boards, automatic best-only run submission, device-key identity and editable display name, cloud save backup/restore with checksum validation, RLS-locked tables reached through SECURITY DEFINER RPCs |
-| **Party Co-op** | Two players over Supabase Realtime rooms via a 5-character code; host-authoritative 12 Hz snapshots, shared XP and clock, per-player card drafts (20 s auto-pick), partner targeting/revives, party HUD with link latency, 20 s mid-run reconnect grace, relay + HTTPS long-poll fallback |
+| **Party Co-op** | Two players over Supabase Realtime rooms via a 5-character code; host-authoritative 12 Hz snapshots, shared XP and clock, per-player card drafts (20 s auto-pick), partner targeting/revives, party HUD with link latency, 20 s mid-run reconnect grace, relay + HTTPS long-poll fallback; Endless Cursed Contracts are host-chosen and mirrored to the guest |
 | **Performance** | 200-enemy cap (110 low-end), 400-bullet cap (160 low-end), pooled entities, spatial grid, adaptive quality, low-end 30 Hz mode; wave-40 bench and guest snapshot budget; skill-tree screen caches geometry/text |
 | **Achievements** | 30 across COMBAT (7), BUILD (5), SURVIVAL (9) and DISCOVERY (9); zero power rewards |
 
@@ -130,14 +159,14 @@ The Act rotation is **Alpha Brute** at wave 10, **Siege Warden** at 20, **Bellke
 ### Dependency order
 
 ```text
-v2.3.1 (current: offline core + optional ladder/cloud + Party Co-op + relay)
+v2.5.0 (current: offline core + optional ladder/cloud + Party Co-op + relay + The Arsenal)
    |
-   +--> v2.4  Blood Moon        reusable season framework + second event
-   |        |                   (independent of v2.5 / v2.6: either order)
+   +--> v2.4  Blood Moon        [SHIPPED 2.4.x] reusable season framework + second event
+   |        |
    |        +-- season framework in seasonal.gd --> candidate home for later seasons
    |
-   +--> v2.5  The Arsenal       evolutions, pacts, Cursed Contracts
-   |        |                   (needs the current 5-branch tree, already shipped)
+   +--> v2.5  The Arsenal       [SHIPPED 2.5.0] evolutions, pacts, Cursed Contracts
+   |        |
    |        +-- Cursed Contracts --> the Endless ladder v2.6 badges measure
    |
    +--> v2.6  Mastery & Polish  remapping, layered audio, zero-power badges
@@ -251,7 +280,7 @@ v2.3.1 (current: offline core + optional ladder/cloud + Party Co-op + relay)
 
 ## v2.5 - The Arsenal
 
-**Status:** planned. **Offline-first.** Depends on the current 5-branch tree (shipped) and nothing else unshipped; independent of v2.4 Blood Moon.
+**Status:** shipped in 2.5.0 (revision 24). **Offline-first.** Depends on the current 5-branch tree (shipped) and nothing else unshipped; independent of v2.4 Blood Moon.
 **Goal:** give finished builds somewhere to go - three more evolutions to chase, two more pacts that change how a run is played, and an Endless ladder that keeps paying past the Descent's clear.
 
 **Player promise:** "There are builds I have not tried yet, pacts I want to master, and a reason to keep going past wave 40."
@@ -455,12 +484,13 @@ A patch uses the same gates at a smaller scale: loop, saves, platforms, docs, ve
 - Online identity (`online.device_key`) is additive and sanitized; an invalid key is dropped and re-minted on first use. It is a bearer token: never log it or expose it on a leaderboard.
 - If a migration cannot be made safe, the update waits.
 
-**Planned save additions:**
+**Save additions:**
 
 | Milestone | Field group | Default | Notes |
 | --- | --- | --- | --- |
-| v2.4 (planned) | `blood_moon` / season block | `{}` | Event runs, gifts, bosses defeated, collection claimed; mirrors the Winterfest block. Local only. |
-| v2.5 (planned) | `cursed_depth` | `0` | Deepest Cursed Contract taken, for records and the v2.6 Endless badge. |
+| v2.4 (shipped) | `blood_moon` / season block | `{}` | Event runs, gifts, bosses defeated, collection claimed; mirrors the Winterfest block. Local only. |
+| v2.5 (shipped) | `cursed_depth` | `0` | Deepest Cursed Contract wave taken, for records and the v2.6 Endless badge. Sanitized to 0 when malformed. |
+| v2.5 (shipped) | `descent.cursed_seen` | `[]` | Cursed Contract ids offered so far; unknown ids are filtered. |
 | v2.6 (planned) | `bindings` | defaults | Input map; a missing or invalid entry falls back to the default binding. |
 | v2.6 (planned) | `mastery` | `[]` | Earned badge ids. Zero power: never read by `compute_stats()`. |
 
@@ -477,6 +507,9 @@ All commands run from the project root. Add `--test-save` to anything that could
 | `--meta` / `--profile` / `--achievements` | Meta screens, save fields, profile, badge and achievement gates | `META_OK`, profile and achievement verdicts. |
 | `--codex` / `--weapons` | Codex tabs; weapon and evolution spread | Codex renders; no dominant weapon. |
 | `--descent` / `--gates` / `--contract` / `--threat` / `--daily` / `--boons` / `--downed` | Descent rules, one system each | Each rule provable in isolation. |
+| `--endless` | Endless Cursed Contracts: wave-50 preview and opt-in, depth scaling, replacement, cap, save round-trip, results/history, wave-50 boss Gate, guest handlers | `ENDLESS_OK`; `ENDLESS_RESULT fail=[]`. |
+| `--arsenal` | v2.5 mechanics: Absolute Zero freeze/shatter, Carpet Bomb bomblets, Breach Volley bolts and shield break, RECKLESS and HARVESTER stat and drop checks | `ARSENAL_OK`; `ARSENAL_RESULT fail=[]`. |
+| `tests/coop_endless_gate.ps1` / `coop_endless` | Two-process co-op Cursed Contract sync through the local relay (`--coop-endless`) | `COOP_ENDLESS_OK`; guest sees the preview and the mirrored curse. |
 | `--tree` / `--treeperf` | 140-node budget, frozen legacy costs, bulk-buy exactness, old-rank preservation, effect hooks, tree screen build/FPS | `TREE_OK`; no per-frame rebuild regression. |
 | `--living` | Living Game overlay: backup/import, Challenge Codes, Daily archive | Overlay renders and round-trips. |
 | `--online` | Live Supabase gate: identity, score submit/best-only/rank, past-Daily rejection, cloud backup + restore, ONLINE panel (network required) | Live backend verdict; skips/degrades cleanly when offline. |
@@ -499,7 +532,7 @@ All commands run from the project root. Add `--test-save` to anything that could
 | Milestone | New harness | Proves |
 | --- | --- | --- |
 | v2.4 | `--season` (extend `--date` matrix) | Both seasons activate on their dates, no leak into normal runs or each other, Winterfest parity unchanged. |
-| v2.5 | `--endless` | Cursed Contracts appear every 10 waves past 40, are opt-in and previewed, and host choice syncs in co-op. |
+| v2.5 | `--endless` (built) | Cursed Contracts appear every 10 waves past 40, are opt-in and previewed, and host choice syncs in co-op. |
 | v2.6 | `--input` | Every action rebinds, persists, resets and keeps safe defaults; co-op input smoke still passes. |
 | v2.6 | `--mastery` (or extend `--profile`) | Every badge is earnable, backfilled where provable, and provably zero-power on `compute_stats()`. |
 
@@ -531,7 +564,7 @@ These ideas are **not** in the committed v2.4 - v2.6 sequence. Reviving one requ
 5. **Is a generic run-modifier system worth reviving?** Recommendation: no. Seasonal twists can be event-scoped data; a global modifier layer multiplies save, UI and stacking complexity for little gain.
 6. **Are Local Echo Ghosts worth another attempt?** Recommendation: leave parked unless a cheap offline ghost clearly beats the current ladder/cloud/co-op offering. A full deterministic replay remains a dev tool.
 7. **How much season is too much?** One event at a time, 6-8 weeks at most. The moment seasons become a live-service calendar or a paid pass, the offline-first promise is at risk. Seasons must never require a login or download.
-8. **Are three more evolutions enough — or too many?** The game currently has 6 evolutions, 10 synergies and 47 draft entries. Adding three more risks Codex/draft noise. Measure draft-pool dilution in v2.5 slice 1; if a new evolution cannot earn a one-sentence identity, cut it.
+8. **Are three more evolutions enough — or too many?** Answered in v2.5: all three shipped (Absolute Zero, Carpet Bomb, Breach Volley), each with a one-sentence identity, and the draft pool is now 56 entries (27 base, 8 Descent, 9 evolutions, 6 Winterfest, 6 Blood Moon). `--weapons` shows each new evolution within a narrow band over its base line and none dominant; the Codex EVOLUTIONS tab pages the 9 cards.
 9. **Should `rz-save` export and cloud backup strip or redact `online.device_key`?** The device key is a bearer token for submissions and cloud restore. The current export contains the save document; a shared export could hand over the device identity. Recommendation for the next maintenance pass: review the export/import contract and decide whether the key stays, is re-minted on import, or is excluded from shared text. Document the answer either way.
 10. **Is host leaving ending the co-op run acceptable long-term?** Host migration is parked. Recommendation: keep the current honest "host quit ends the run" behavior for now and only revisit if co-op retention justifies the protocol work.
 

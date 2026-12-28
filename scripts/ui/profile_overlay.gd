@@ -152,11 +152,17 @@ func _discovery_rows() -> Array:
 		rows.append(["%s CARDS" % tab, "%d / %d" % [int(prog.found), int(prog.total)]])
 		rows.append(["%s BOSSES" % tab, "%d / %d" % [Seasonal.bosses_defeated(season_id).size(), Seasonal.bosses(season_id).size()]])
 		rows.append(["%s COLLECTION" % tab, "CLAIMED" if Seasonal.collection_claimed(season_id) else "NOT YET"])
+	var cursed_seen: Array = descent.get("cursed_seen", [])
+	var cursed_depth := int(SaveManager.data.get("cursed_depth", 0))
+	var cursed_text := "NONE  ·  %d / %d SEEN" % [cursed_seen.size(), DescentDatabase.CURSED_CONTRACTS.size()]
+	if cursed_depth > 0:
+		cursed_text = "WAVE %d  ·  %d / %d SEEN" % [cursed_depth, cursed_seen.size(), DescentDatabase.CURSED_CONTRACTS.size()]
 	rows.append_array([
 		["DESCENT", "CLEARED" if bool(descent.get("cleared", false)) else "NOT YET"],
 		["THREAT", "T%d UNLOCKED" % int(descent.get("threat_unlocked", 0))],
 		["TITLES", "%d / 4" % titles.size()],
 		["DAILY", daily_text],
+		["CURSED DEPTH", cursed_text],
 	])
 	return rows
 
@@ -224,7 +230,7 @@ func _badges_height(columns: int) -> float:
 
 func _content_height() -> float:
 	if _compact:
-		return 10.0 + 152.0 + 118.0 + 190.0 + _seasons_height(2) + _badges_height(2)
+		return 10.0 + 152.0 + 118.0 + 196.0 + _seasons_height(2) + _badges_height(2)
 	return 10.0 + maxf(268.0 + 12.0 + 190.0 + 12.0 + _seasons_height(1), 202.0 + _badges_height(4))
 
 func _draw() -> void:
@@ -274,7 +280,7 @@ func _draw_compact(body: Rect2) -> void:
 	var y := body.position.y + 10.0
 	y = _draw_section("CAREER", _career_rows(), Rect2(body.position.x, y, body.size.x, 152), 2)
 	y = _draw_section("META", _meta_rows(), Rect2(body.position.x, y, body.size.x, 118), 2)
-	y = _draw_section("DISCOVERY", _discovery_rows(), Rect2(body.position.x, y, body.size.x, 190), 2)
+	y = _draw_section("DISCOVERY", _discovery_rows(), Rect2(body.position.x, y, body.size.x, 196), 2)
 	y = _draw_section("SEASONS", _season_rows(), Rect2(body.position.x, y, body.size.x, _seasons_height(2)), 2)
 	_draw_badges(Rect2(body.position.x, y, body.size.x, _badges_height(2)), 2)
 

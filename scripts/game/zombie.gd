@@ -23,6 +23,8 @@ signal pack_call(pos: Vector2, count: int, pack_type: String)
 signal censer_pulse(pos: Vector2, radius: float, damage: float)
 signal ring_strike(pos: Vector2, inner: float, outer: float, band: float, telegraph: float, expand: float, damage: float)
 signal summon_requested(type_key: String, count: int)
+## v2.5 Absolute Zero: a frozen zombie that dies shatters into nearby bodies.
+signal shatter_requested(pos: Vector2, damage: float, by_id: int)
 
 var type_key := "walker"
 var data: Dictionary = {}
@@ -104,6 +106,13 @@ var wobble_phase := 0.0
 var time_alive := 0.0
 var slow_timer := 0.0
 var slow_amount := 0.0
+## v2.5 status effects: Absolute Zero chill/freeze and Breach Volley marks.
+var chill_stacks := 0
+var chill_timer := 0.0
+var frozen_timer := 0.0
+var breach_timer := 0.0
+var breach_vuln := 1.0
+var shield_break_timer := 0.0
 var burn_timer := 0.0
 var burn_dps := 0.0
 var burn_number_accum := 0.0
@@ -202,6 +211,12 @@ func setup(p_type: String, p_wave: int, p_elite: bool, p_player: Node2D, p_modif
 	time_alive = 0.0
 	slow_timer = 0.0
 	slow_amount = 0.0
+	chill_stacks = 0
+	chill_timer = 0.0
+	frozen_timer = 0.0
+	breach_timer = 0.0
+	breach_vuln = 1.0
+	shield_break_timer = 0.0
 	burn_timer = 0.0
 	burn_dps = 0.0
 	burn_number_accum = 0.0
@@ -253,6 +268,8 @@ func setup(p_type: String, p_wave: int, p_elite: bool, p_player: Node2D, p_modif
 	queue_redraw()
 
 func effective_speed() -> float:
+	if frozen_timer > 0.0:
+		return 0.0
 	var s := speed
 	if slow_timer > 0.0:
 		s *= maxf(0.15, 1.0 - slow_amount)
@@ -359,6 +376,10 @@ func _physics_process(delta: float) -> void:
 				burn_number_accum = 0.0
 		if burn_timer <= 0.0:
 			burn_dps = 0.0
+	_tick_status(delta)
+	if frozen_timer > 0.0:
+		_redraw_if_due(delta)
+		return
 	if player == null or not is_instance_valid(player):
 		return
 	var to_player: Vector2 = player.global_position - global_position
@@ -445,6 +466,9 @@ func _process_batched(delta: float) -> void:
 			_take_damage_internal(burn_dps * Balance.BURN_TICK_INTERVAL, false, Vector2.ZERO, 0.0, true, "burn")
 			if not alive:
 				return
+	_tick_status(delta)
+	if frozen_timer > 0.0:
+		return
 	if player == null or not is_instance_valid(player):
 		return
 	var to_player: Vector2 = player.global_position - global_position
@@ -904,7 +928,7 @@ func _take_damage_internal(amount: float, is_crit: bool, hit_dir: Vector2,
 		knockback_force: float, quiet: bool, source: String = "bullet") -> void:
 	if not alive or not targetable:
 		return
-	if source == "bullet" and shield_arc > 0.0 and hit_dir.length_squared() > 0.001:
+	if source == "bullet" and shield_arc > 0.0 and shield_break_timer <= 0.0 and hit_dir.length_squared() > 0.001:
 		var head_on := hit_dir.normalized().dot(facing) <= -cos(shield_arc * 0.5)
 		if head_on:
 			var sunder := float(GameState.stats.get("sunder", 0.0))
@@ -918,6 +942,10 @@ func _take_damage_internal(amount: float, is_crit: bool, hit_dir: Vector2,
 						queue_redraw()
 				return
 			amount *= 1.0 + sunder * 0.35
+	if breach_timer > 0.0:
+		amount *= breach_vuln
+	if frozen_timer > 0.0 and not is_boss:
+		amount *= Balance.ABSOLUTE_ZERO_FROZEN_VULN
 	if (elite or is_boss) and GameState.has_keystone("o14"):
 		amount *= 1.20
 	var dealt := minf(maxf(amount, 0.0), maxf(hp, 0.0))
@@ -978,6 +1006,49 @@ func apply_slow(amount: float, duration: float) -> void:
 	slow_amount = maxf(slow_amount, amount)
 	slow_timer = maxf(slow_timer, duration)
 
+## v2.5 Absolute Zero: every cold hit adds a chill stack. At the threshold a
+## normal zombie freezes solid; a boss only takes a short deep chill instead.
+func apply_cold(amount: float, duration: float, absolute_zero: bool = false) -> void:
+	apply_slow(amount, duration)
+	if not absolute_zero:
+		return
+	if is_boss:
+		chill_stacks += 1
+		if chill_stacks >= Balance.ABSOLUTE_ZERO_CHILL_STACKS:
+			chill_stacks = 0
+			apply_slow(Balance.ABSOLUTE_ZERO_BOSS_SLOW, Balance.ABSOLUTE_ZERO_BOSS_SLOW_TIME)
+		return
+	chill_stacks += 1
+	chill_timer = Balance.ABSOLUTE_ZERO_CHILL_WINDOW
+	if chill_stacks >= Balance.ABSOLUTE_ZERO_CHILL_STACKS:
+		chill_stacks = 0
+		frozen_timer = maxf(frozen_timer, Balance.ABSOLUTE_ZERO_FREEZE_TIME)
+		if _in_draw_range():
+			queue_redraw()
+
+## v2.5 Breach Volley: the target takes bonus damage and its shield arc is
+## disabled for a short window.
+func apply_breach(vuln: float, vuln_time: float, shield_break_time: float) -> void:
+	breach_vuln = maxf(breach_vuln, vuln)
+	breach_timer = maxf(breach_timer, vuln_time)
+	shield_break_timer = maxf(shield_break_timer, shield_break_time)
+	if _in_draw_range():
+		queue_redraw()
+
+func _tick_status(delta: float) -> void:
+	if chill_timer > 0.0:
+		chill_timer = maxf(0.0, chill_timer - delta)
+		if chill_timer <= 0.0:
+			chill_stacks = 0
+	if frozen_timer > 0.0:
+		frozen_timer = maxf(0.0, frozen_timer - delta)
+	if breach_timer > 0.0:
+		breach_timer = maxf(0.0, breach_timer - delta)
+		if breach_timer <= 0.0:
+			breach_vuln = 1.0
+	if shield_break_timer > 0.0:
+		shield_break_timer = maxf(0.0, shield_break_timer - delta)
+
 func apply_haste(amount: float, duration: float) -> void:
 	haste_amount = maxf(haste_amount, amount)
 	haste_timer = maxf(haste_timer, duration)
@@ -985,12 +1056,20 @@ func apply_haste(amount: float, duration: float) -> void:
 func _die() -> void:
 	if not alive:
 		return
+	var was_frozen := frozen_timer > 0.0 and not is_boss
+	var shatter_pos := global_position
+	var shatter_damage := last_hit_damage
+	var shatter_by := last_hitter
+	# Mark the body dead before the shatter fires: the blast queries the grid
+	# and must never hit (or re-kill) the zombie that just shattered.
+	alive = false
+	targetable = false
+	if was_frozen:
+		shatter_requested.emit(shatter_pos, shatter_damage, shatter_by)
 	if type_key == "censer" and not explosion_done:
 		explosion_done = true
 		explosion_requested.emit(global_position, float(data.get("explode_radius", 110.0)),
 			float(data.get("explode_damage", 20.0)) * Balance.damage_scale(wave) * GameState.mod("enemy_damage"))
-	alive = false
-	targetable = false
 	hidden_entity = true
 	visible = false
 	set_physics_process(false)
@@ -1017,6 +1096,21 @@ func _escape() -> void:
 # ---------------------------------------------------------------------------
 # DRAWING
 # ---------------------------------------------------------------------------
+## v2.5 status visuals: frozen ice shell and the Breach Volley mark.
+func _draw_status_fx(wob: Vector2) -> void:
+	if frozen_timer > 0.0:
+		draw_circle(wob, radius + 2.0, Color(0.55, 0.85, 1.0, 0.26))
+		draw_arc(wob, radius + 3.0, 0.0, TAU, 18, Color(0.82, 0.96, 1.0, 0.85), 2.0)
+		for i in 6:
+			var ang := TAU * float(i) / 6.0 + 0.3
+			var p1 := wob + Vector2.from_angle(ang) * (radius * 0.35)
+			var p2 := wob + Vector2.from_angle(ang) * (radius + 5.0)
+			draw_line(p1, p2, Color(0.86, 0.97, 1.0, 0.7), 1.5)
+	if breach_timer > 0.0:
+		draw_arc(wob, radius + 6.0, -0.9, 0.9, 8, Color(1.0, 0.62, 0.42, 0.9), 2.0)
+		draw_line(wob + Vector2(-radius * 0.5, -radius * 0.5),
+			wob + Vector2(radius * 0.5, radius * 0.5), Color(1.0, 0.62, 0.42, 0.55), 1.5)
+
 func _draw() -> void:
 	if not alive:
 		return
@@ -1044,6 +1138,7 @@ func _draw() -> void:
 		EntityArt.zombie_shadow(self, radius)
 		EntityArt.zombie_shape(self, shape, radius, color)
 		_draw_santa_hat(Vector2.ZERO)
+		_draw_status_fx(Vector2.ZERO)
 		return
 	var region := Art.zombie_region(type_key, elite)
 	if region.size.x <= 0.0:
@@ -1053,10 +1148,13 @@ func _draw() -> void:
 	if hit_flash > 0.0:
 		# Bright enough to read as a white flash, dim enough to keep outlines.
 		tint = Color(1.62, 1.62, 1.62)
+	if frozen_timer > 0.0:
+		tint = tint.lerp(Color(0.62, 0.88, 1.0), 0.55)
 	# The whole creature (shadow, aura, body) is one baked atlas quad.
 	var q := Art.zombie_quad(radius)
 	draw_texture_rect_region(Art.zombie_atlas, Rect2(wob - Vector2(q, q) * 0.5, Vector2(q, q)), region, tint)
 	_draw_santa_hat(wob)
+	_draw_status_fx(wob)
 	# Burn flames.
 	if burn_timer > 0.0:
 		var fh := radius * 1.7
@@ -1073,8 +1171,14 @@ func _draw() -> void:
 	if shield_arc > 0.0:
 		var a0 := facing.angle() - shield_arc * 0.5
 		var a1 := facing.angle() + shield_arc * 0.5
-		draw_arc(wob, radius + 2.0, a0, a1, 20, Color(0.78, 0.86, 0.95, 0.9), 5.0)
-		draw_arc(wob, radius + 5.0, a0, a1, 20, Color(1.0, 1.0, 1.0, 0.4), 1.5)
+		if shield_break_timer > 0.0:
+			for i in 3:
+				var t0 := a0 + (a1 - a0) * (float(i) * 2.0 + 0.2) / 6.0
+				var t1 := a0 + (a1 - a0) * (float(i) * 2.0 + 1.0) / 6.0
+				draw_arc(wob, radius + 2.0, t0, t1, 5, Color(0.78, 0.86, 0.95, 0.45), 4.0)
+		else:
+			draw_arc(wob, radius + 2.0, a0, a1, 20, Color(0.78, 0.86, 0.95, 0.9), 5.0)
+			draw_arc(wob, radius + 5.0, a0, a1, 20, Color(1.0, 1.0, 1.0, 0.4), 1.5)
 	# Elite modifier marker.
 	if modifier != "":
 		var mod: Dictionary = Balance.ELITE_MODIFIERS.get(modifier, {})

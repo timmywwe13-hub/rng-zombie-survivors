@@ -69,6 +69,79 @@ const CONTRACTS := {
 	},
 }
 
+## v2.5 CURSED CONTRACTS - Endless opt-in curses offered at Gates from wave 50.
+## One active per run; taking a new one replaces the old. Depth rises every 10
+## waves (50 = depth 1, 60 = depth 2, 70+ = depth 3, capped). Each depth has an
+## explicit row so the numbers are readable and bounded.
+const CURSED_DEPTH_START := 50
+const CURSED_DEPTH_STEP := 10
+const CURSED_MAX_DEPTH := 3
+
+const CURSED_CONTRACTS := {
+	"blood_price": {
+		"name": "Blood Price", "risk": 2,
+		"effects": [
+			{"enemy_damage": 1.20}, {"enemy_damage": 1.30}, {"enemy_damage": 1.40},
+		],
+		"souls": [0.25, 0.40, 0.55],
+		"rules": [
+			"Enemy damage +20%; Cursed Souls +25%.",
+			"Enemy damage +30%; Cursed Souls +40%.",
+			"Enemy damage +40%; Cursed Souls +55%.",
+		],
+	},
+	"iron_veil": {
+		"name": "Iron Veil", "risk": 2,
+		"effects": [
+			{"enemy_hp": 1.25}, {"enemy_hp": 1.40}, {"enemy_hp": 1.55},
+		],
+		"souls": [0.20, 0.35, 0.50],
+		"rules": [
+			"Enemy HP +25%; Cursed Souls +20%.",
+			"Enemy HP +40%; Cursed Souls +35%.",
+			"Enemy HP +55%; Cursed Souls +50%.",
+		],
+	},
+	"swarmfall": {
+		"name": "Swarmfall", "risk": 2,
+		"effects": [
+			{"spawn_count": 1.25}, {"spawn_count": 1.40}, {"spawn_count": 1.55},
+		],
+		"souls": [0.20, 0.35, 0.50],
+		"rules": [
+			"Spawn count +25%; Cursed Souls +20%.",
+			"Spawn count +40%; Cursed Souls +35%.",
+			"Spawn count +55%; Cursed Souls +50%.",
+		],
+	},
+	"hunger": {
+		"name": "Hunger", "risk": 2,
+		"effects": [
+			{"healing": 0.70}, {"healing": 0.55}, {"healing": 0.40},
+		],
+		"souls": [0.25, 0.40, 0.55],
+		"rules": [
+			"Healing -30%; Cursed Souls +25%.",
+			"Healing -45%; Cursed Souls +40%.",
+			"Healing -60%; Cursed Souls +55%.",
+		],
+	},
+	"ember_storm": {
+		"name": "Ember Storm", "risk": 3,
+		"effects": [
+			{"hazard_interval": 0.80, "hazard_damage": 1.20},
+			{"hazard_interval": 0.70, "hazard_damage": 1.30},
+			{"hazard_interval": 0.60, "hazard_damage": 1.40},
+		],
+		"souls": [0.20, 0.35, 0.50],
+		"rules": [
+			"Hazards fire 25% more often, +20% damage; Cursed Souls +20%.",
+			"Hazards fire 43% more often, +30% damage; Cursed Souls +35%.",
+			"Hazards fire 67% more often, +40% damage; Cursed Souls +50%.",
+		],
+	},
+}
+
 const THREATS := [
 	{"name": "Descent", "desc": "The run as it was.", "effects": {}, "souls": 0.0},
 	{"name": "Chill", "desc": "Enemy HP +10%.", "effects": {"enemy_hp": 1.10}, "souls": 0.12},
@@ -122,6 +195,57 @@ func is_act_boss_wave(wave: int) -> bool:
 
 func contract(id: String) -> Dictionary:
 	return CONTRACTS.get(id, {})
+
+## v2.5 Cursed Contracts: offered at Gates on waves 50, 60, 70, ... (never on
+## the Descent's own waves 1-40). Depth is derived from the wave and capped.
+func is_cursed_gate_wave(wave: int) -> bool:
+	return wave >= CURSED_DEPTH_START and wave % CURSED_DEPTH_STEP == 0
+
+func cursed_depth_for_wave(wave: int) -> int:
+	if wave < CURSED_DEPTH_START:
+		return 0
+	return clampi((wave - CURSED_DEPTH_START) / CURSED_DEPTH_STEP + 1, 1, CURSED_MAX_DEPTH)
+
+func cursed_ids() -> Array:
+	return CURSED_CONTRACTS.keys()
+
+func cursed_contract(id: String, depth: int = 1) -> Dictionary:
+	var def: Dictionary = CURSED_CONTRACTS.get(id, {})
+	if def.is_empty():
+		return {}
+	var d := clampi(depth, 1, CURSED_MAX_DEPTH)
+	var effects: Array = def.get("effects", [])
+	var souls: Array = def.get("souls", [])
+	var rules: Array = def.get("rules", [])
+	return {
+		"id": id,
+		"name": String(def.get("name", id)),
+		"risk": int(def.get("risk", 2)),
+		"depth": d,
+		"effects": (effects[d - 1] as Dictionary).duplicate(true) if d - 1 < effects.size() else {},
+		"souls": float(souls[d - 1]) if d - 1 < souls.size() else 0.0,
+		"rule": String(rules[d - 1]) if d - 1 < rules.size() else "",
+	}
+
+## Roll the Cursed Contract offered at a Gate on `wave`. Returns {} when the
+## wave is not a Cursed Gate. The active curse is excluded from the pool so a
+## new offer always changes the bargain; if every other curse has been seen
+## the active one may come back.
+func cursed_offer(wave: int, active_id: String, rng: RandomNumberGenerator) -> Dictionary:
+	if not is_cursed_gate_wave(wave):
+		return {}
+	var depth := cursed_depth_for_wave(wave)
+	var pool: Array = []
+	for id in CURSED_CONTRACTS:
+		if String(id) != active_id:
+			pool.append(id)
+	if pool.is_empty():
+		pool = CURSED_CONTRACTS.keys()
+	var pick := String(pool[rng.randi_range(0, pool.size() - 1)]) if rng != null else String(pool[randi() % pool.size()])
+	var offer := cursed_contract(pick, depth)
+	offer["wave"] = wave
+	offer["replaces"] = active_id
+	return offer
 
 func threat(tier: int) -> Dictionary:
 	return THREATS[clampi(tier, 0, THREATS.size() - 1)]
