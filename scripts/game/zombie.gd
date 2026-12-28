@@ -1014,6 +1014,7 @@ func apply_cold(amount: float, duration: float, absolute_zero: bool = false) -> 
 		return
 	if is_boss:
 		chill_stacks += 1
+		chill_timer = Balance.ABSOLUTE_ZERO_CHILL_WINDOW
 		if chill_stacks >= Balance.ABSOLUTE_ZERO_CHILL_STACKS:
 			chill_stacks = 0
 			apply_slow(Balance.ABSOLUTE_ZERO_BOSS_SLOW, Balance.ABSOLUTE_ZERO_BOSS_SLOW_TIME)
