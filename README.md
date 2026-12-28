@@ -1,6 +1,6 @@
 # RNG Zombie Survivors
 
-**Version 2.5.0 - The Arsenal**
+**Version 2.5.1 - The Arsenal**
 
 RNG Zombie Survivors is a fast, top-down survival game built around random upgrade cards, weapon evolutions, permanent Soul upgrades and rebirth. You move, the gun aims and fires itself, and every level-up turns into a choice between three random cards. The run is now a four-Act Descent: clear wave 40 to win, take a Gate route and Contract after each boss, or keep going into Endless. The Arsenal adds three evolutions (Absolute Zero, Carpet Bomb, Breach Volley), two pacts (RECKLESS, Harvester) and Endless Cursed Contracts every 10 waves past 40. Souls you bank make the next run stronger. The game is fully playable offline; an optional online layer adds a global Daily/Descent ladder, cloud save backup and two-player Party Co-op through Supabase.
 
@@ -37,7 +37,7 @@ A browser build is published at [rng-zombie-survivors.surge.sh](https://rng-zomb
 
 | | |
 | --- | --- |
-| **Release** | v2.5.0 - The Arsenal |
+| **Release** | v2.5.1 - The Arsenal |
 | **Engine** | Godot 4.7, GDScript |
 | **Renderer** | GL Compatibility |
 | **Targets** | Web export (`build/web/`), desktop builds from the same project, touch/mobile layout |
@@ -217,7 +217,7 @@ Evolution cards appear gold in the draft once their prerequisite stacks are owne
 | **Sawblade** | Orbit Blades x4 + Ricochet x1 | Orbit blades become a sawblade; +1 orbit blade. |
 | **Railgun** | AP Rounds x3 + Hot Load x3 | Shots pierce 8 targets and gain +18% damage and bullet speed, plus +14 damage, +2 pierce and +35% bullet speed. |
 | **Storm Engine** | Chain Lightning x2 + Shockwave x2 | Shockwave pulses chain twice, with +15% chain rate, +1 shockwave power and +0.15 chain. |
-| **Absolute Zero** | Frost Rounds x3 + Cryo Nova x2 | 4 cold hits within 3 seconds freeze a zombie for 1.4 seconds (no move, no attack); frozen zombies take +25% damage and shatter on death for 75% of the last hit in a 120 radius, up to 6 targets. Bosses instead take a 35% slow for 1.5 seconds. Also +1 cryo and +8% slow. |
+| **Absolute Zero** | Frost Rounds x3 + Cryo Nova x2 | 4 cold hits within 3 seconds freeze a zombie for 1.4 seconds (no move, no attack); frozen zombies take +25% damage and shatter on death for 75% of the last hit in a 120 radius, up to 6 targets. Bosses instead take a 35% slow for 1.5 seconds (same 4 hits within 3 seconds). Also +1 cryo and +8% slow. |
 | **Carpet Bomb** | Explosive Rounds x3 + Cluster Payload x2 | Every explosion scatters 4 delayed bomblets (0.12 second stagger, 45% radius, 28% damage, 85% offset); at most 10 bomblets wait at once and depth-1 blasts still respect the explosion target cap. Also +0.5 explosion power and +1 cluster. |
 | **Breach Volley** | AP Rounds x3 + Sunder Rounds x2 | Each shot becomes 3 bolts in a 5-degree fan at 38% damage, +1 pierce, 85% range and 95% speed. Hits mark the target: +15% damage taken for 2 seconds and its shield arc is broken for 2.5 seconds. Also +1 pierce and +1 sunder. |
 
@@ -846,6 +846,7 @@ Dates are intentionally omitted; each milestone ships when it is readable, stabl
 | **2.0.0** | Living Game (offline) | Save export/import with a checksum and a .bak safety copy; versioned challenge codes; a local Daily archive of past UTC dates and their bests; a LIVING GAME card in the lobby. No account, no server, no network. |
 | **2.1.0** | Deep Constellation | The skill tree grows from 3 branches (72 nodes) to 5 (140 nodes, 1,000+ ranks): Chaos and Descent join Offense, Defense and Utility, each with two keystones. Bulk buy (1x / 5x / Max) and quick branch navigation. The legacy 72 nodes keep their ranks and costs. |
 | **Online** | Online Ladder | Optional Supabase layer: global Today's Daily and All-Time Descent leaderboards, automatic run submission, device-key identity with editable name, cloud save backup/restore, live presence stats and the lobby ONLINE LADDER panel. Local play remains fully offline-capable. |
+| **2.5.1** | Absolute Zero boss chill fix | Boss chill stacks now expire after the 3-second chill window like normal zombies, so a boss only takes the 35% deep-chill slow from 4 cold hits within 3 seconds instead of eventually from cold hits spread across a whole fight. `--arsenal` asserts the boss stacks lapse and that 4 hits inside the window still trigger the slow. |
 | **2.5.0** | The Arsenal | Three evolutions (Absolute Zero, Carpet Bomb, Breach Volley), two pacts (RECKLESS, HARVESTER), Endless Cursed Contracts every 10 waves past 40 (starting wave 50, opt-in, depths 1-3, host-synced in co-op), balance pass, paged Codex evolutions and Cursed Contracts strip, records/HUD/death/profile markers, additive save fields, `--endless` / `--arsenal` / `--coop-endless` harnesses. |
 | **2.4.4** | Records layout fix | The five Descent band cards on the RECORDS pane (Deepest Act, Descent Clears, Top Threat, Daily Best, Contracts) now share one row instead of cascading diagonally down the pane and pushing Recent Runs and Biome Bests off the bottom. `--lobby` asserts the band cards share a row, do not overlap and stay inside the content column. |
 | **2.4.3** | Blood Moon icon fix | The Blood Moon `moon` icon polygon was self-intersecting, so Godot failed to triangulate it and the Blood Moon Blessing card showed only its halo. The crescent is now a simple polygon built from the outer and inner circles' left arcs; `--codex` asserts the polygon has no self-intersections and the suite fails on any `triangulation failed` error. |
@@ -855,6 +856,14 @@ Dates are intentionally omitted; each milestone ships when it is readable, stabl
 | **2.3.1** | Guest link fix | Mid-run reconnect grace (20 s) instead of ending the guest's round on a link hiccup: `RECONNECTING...` strip with countdown, host re-accepts the same guest mid-run, 12 s pausable guest-silence watchdog, poll timeout/cancel retries with channel epochs, idle long-poll while joining, backup-relay switch, lag-aware guest position reconciliation. `tests/coop_lag_gate.ps1` (slow/stalling proxy, WebSockets refused). |
 | **2.3.0** | Party Co-op + Relay | Two-player online co-op on the 9200 x 9200 arena, co-op relay (`relay/server.js`) for school filters, HTTPS long-poll fallback, local room shortcut, shared speed sync. |
 | **2.2.0** | Party Co-op | Two-player online co-op over Supabase Realtime rooms: PARTY CO-OP lobby card (host a room, join by 5-character code, ready up, start), host-authoritative snapshots, partner body and party HUD with link latency, shared XP with per-player card drafts, partner targeting/revives, run-over delivery. Arena doubled to 9200 x 9200 for two. Skill tree screen FPS fix (draw-call batching, repaint only on change). |
+
+### v2.5.1 - Absolute Zero boss chill fix
+
+A one-bug patch for the Absolute Zero evolution shipped in 2.5.0.
+
+- **Boss chill stacks expire again.** `apply_cold()` incremented `chill_stacks` in its boss branch but never set `chill_timer`, and `_tick_status()` only clears `chill_stacks` when `chill_timer` expires. Cold hits spread across an entire boss fight therefore accumulated until they triggered the 35% deep-chill slow (`ABSOLUTE_ZERO_BOSS_SLOW`), instead of requiring 4 cold hits within the 3-second window (`ABSOLUTE_ZERO_CHILL_STACKS` / `ABSOLUTE_ZERO_CHILL_WINDOW`). The boss branch now sets `chill_timer` like the normal-zombie branch, so boss stacks lapse after the window.
+- **Regression check.** `--arsenal` now does 3 boss hits, lets the chill window lapse, and asserts one more hit does not trigger the deep-chill slow (`slow_amount` stays below `ABSOLUTE_ZERO_BOSS_SLOW`); it then asserts 4 hits inside the window still trigger it.
+- **Verification.** `--arsenal`, `--smoke`, `--meta` (version truth), `--codex`, `--lobby` and the quick suite pass. No wave pacing, boss rotation, draft pool or offline behavior changed.
 
 ### v2.5.0 - The Arsenal
 

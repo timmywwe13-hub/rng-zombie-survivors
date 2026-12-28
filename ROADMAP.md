@@ -1,17 +1,26 @@
 # RNG Zombie Survivors - Roadmap
 
-**Roadmap revision:** 24 (2026-12-27)
-**Current release:** v2.5.0 - The Arsenal
+**Roadmap revision:** 25 (2026-12-27)
+**Current release:** v2.5.1 - The Arsenal
 **Next milestone:** v2.6 - Mastery & Polish
 **After that:** none scheduled
 **Network:** offline-first. Solo play, saves and every non-online feature work with the network off. An optional Supabase layer adds the global Daily/Descent ladder, cloud save backup/restore and two-player Party Co-op, with an optional relay for filtered networks. No accounts, passwords, telemetry or paid services; online is best-effort and never gates local progress.
 **Status:** living document. The current release is fact; the forward milestones are ideas and plans, not dated promises.
 
-This is revision 24 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error. Revision 23 records the v2.4.4 patch: the RECORDS Descent band cards share one row again, and `--lobby` asserts it. Revision 24 records the v2.5 The Arsenal milestone: three evolutions, two pacts, Endless Cursed Contracts, the balance pass, verification and docs.
+This is revision 25 of the roadmap document, not a game release. Revision 17 removed the old shipped-version history and kept only the current baseline and the forward-looking version ideas. Revision 18 recorded the v2.4 Blood Moon decisions locked before slice 1 (window, rewards, rule timing) and the slice 0 version-truth repair. Revision 19 records the Blood Moon rule decision (cut) after the slice 2 content playtests, plus the slice 2 content and slice 4 season records that landed. Revision 20 records the v2.4.1 patch: the Blood Moon bosses (Sanguine Stag, Mire Sovereign) now render in gameplay, and `--entityids` fails if any `Balance.ZOMBIE_TYPES` key has no atlas variant. Revision 21 records the v2.4.2 playtest patch: Censer counter text, forced-rarity draft leaks, Shrieker pack calls, Codex bestiary pagination and text overflow, the event hub's forced biome and the Winterfest record line. Revision 22 records the v2.4.3 patch: the Blood Moon moon icon crescent is a valid simple polygon again, `--codex` asserts it, and the suite fails on any polygon triangulation error. Revision 23 records the v2.4.4 patch: the RECORDS Descent band cards share one row again, and `--lobby` asserts it. Revision 24 records the v2.5 The Arsenal milestone: three evolutions, two pacts, Endless Cursed Contracts, the balance pass, verification and docs. Revision 25 records the v2.5.1 patch: Absolute Zero boss chill stacks expire after the 3-second window again, and `--arsenal` asserts it.
 
-> **Latest check (2026-12-27):** v2.5.0 is merged to `main` at `c1658a5` and live on both game domains and the guide site. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
+> **Latest check (2026-12-27):** v2.5.0 is merged to `main` at `c1658a5` and live on both game domains and the guide site. The v2.5.1 Absolute Zero boss chill patch is on its own branch pending merge; the game domains and guide site are redeployed from `main` after merge. A separate unmerged branch, `deepai-code/alpine-lobby-redesign` (commit `70e498f`), carries the **Lobby 2.0: Alpine Outpost at Night** redesign on top of v2.3.1 without a version bump.
 
-> **Version truth (v2.5.0):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.5.0**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+> **Version truth (v2.5.1):** `Balance.GAME_VERSION`, `project.godot`, the in-game display, README, GAME-GUIDE, site and this roadmap all read **2.5.1**. `--meta` asserts the version strings agree so drift is a test failure, not a surprise.
+
+### Revision 25 - v2.5.1 Absolute Zero boss chill fix (2026-12-27)
+
+A post-merge review of PR #7 found that Absolute Zero's boss chill stacks never lapsed. In `scripts/game/zombie.gd`, `apply_cold()` incremented `chill_stacks` in its boss branch and returned without setting `chill_timer`, and `_tick_status()` only clears `chill_stacks` when `chill_timer` expires. Cold hits spread across an entire boss fight therefore accumulated until they triggered the 35% deep-chill slow (`ABSOLUTE_ZERO_BOSS_SLOW`), instead of requiring 4 cold hits within the 3-second window (`ABSOLUTE_ZERO_CHILL_STACKS` / `ABSOLUTE_ZERO_CHILL_WINDOW`) as designed.
+
+- **Fix:** the boss branch of `apply_cold()` now sets `chill_timer = Balance.ABSOLUTE_ZERO_CHILL_WINDOW` like the normal-zombie branch, so `_tick_status()` clears the boss's stacks when the window lapses. The 4-hits-in-window deep-chill slow is unchanged.
+- **Regression guard:** `--arsenal` does 3 boss hits, lets the chill window lapse, and asserts one more hit does not trigger the deep-chill slow (`slow_amount` stays below `ABSOLUTE_ZERO_BOSS_SLOW`); it then asserts 4 hits inside the window still trigger it. The new assertion failed (`boss_chill_window_not_reset_0.35`) before the fix and passes after.
+- **Verification:** `--arsenal`, `--smoke`, `--meta` (version truth), `--codex`, `--lobby` and the quick suite pass.
+- **Scope:** patch only; no new content, no balance changes, no change to wave pacing, boss rotation, draft pool or offline behavior.
 
 ### Revision 24 - v2.5 The Arsenal (2026-12-27)
 
@@ -107,7 +116,7 @@ A full playtest of v2.4.1 (quick suite, 31 bot sweeps across seeds/dates/pacts/t
 
 ---
 
-## What the game is now (v2.5.0 baseline)
+## What the game is now (v2.5.1 baseline)
 
 | Area | Current state |
 | --- | --- |
@@ -159,13 +168,13 @@ The Act rotation is **Alpha Brute** at wave 10, **Siege Warden** at 20, **Bellke
 ### Dependency order
 
 ```text
-v2.5.0 (current: offline core + optional ladder/cloud + Party Co-op + relay + The Arsenal)
+v2.5.1 (current: offline core + optional ladder/cloud + Party Co-op + relay + The Arsenal)
    |
    +--> v2.4  Blood Moon        [SHIPPED 2.4.x] reusable season framework + second event
    |        |
    |        +-- season framework in seasonal.gd --> candidate home for later seasons
    |
-   +--> v2.5  The Arsenal       [SHIPPED 2.5.0] evolutions, pacts, Cursed Contracts
+   +--> v2.5  The Arsenal       [SHIPPED 2.5.0, patched 2.5.1] evolutions, pacts, Cursed Contracts
    |        |
    |        +-- Cursed Contracts --> the Endless ladder v2.6 badges measure
    |

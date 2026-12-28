@@ -1,7 +1,7 @@
 ================================================================================
                         RNG ZOMBIE SURVIVORS
                       THE COMPLETE GAME GUIDE
-                            Version 2.5.0
+                            Version 2.5.1
 ================================================================================
 
 This file explains the whole game in one place: what it is, how a run works,
@@ -61,7 +61,7 @@ rebirth is the account.
 
 Key facts:
 
-    Release         v2.5.0 "The Arsenal"
+    Release         v2.5.1 "The Arsenal"
     Engine          Godot 4.7, GDScript, GL Compatibility renderer
     Targets         Web export (build/web/), desktop builds, touch/mobile layout
     Viewport        1280 x 720 design resolution, canvas-items stretch
@@ -332,7 +332,8 @@ WEAPON EVOLUTIONS (gold cards; each can be taken once)
                                                       shatter on death for 75%
                                                       of the last hit in a 120
                                                       radius (6 targets max).
-                                                      Bosses: 35% slow for 1.5 s
+                                                      Bosses: 4 hits in 3 s ->
+                                                      35% slow for 1.5 s
     Carpet Bomb         Explosive Rounds 3 +          Every explosion scatters
                         Cluster Payload 2             4 delayed bomblets (0.12 s
                                                       stagger, 45% radius, 28%
@@ -1452,6 +1453,12 @@ TEST FLAGS
              evolutions and Cursed Contracts strip, records/HUD/death/profile
              markers, additive save fields, --endless / --arsenal /
              --coop-endless harnesses.
+     2.5.1    Absolute Zero boss chill fix. Boss chill stacks now expire after
+             the 3-second chill window like normal zombies, so a boss only
+             takes the 35% deep-chill slow from 4 cold hits within 3 seconds
+             instead of eventually from cold hits spread across a whole fight;
+             --arsenal asserts the boss stacks lapse and that 4 hits inside the
+             window still trigger the slow.
      Online   Optional Supabase layer: global TODAY'S DAILY and ALL-TIME DESCENT
              leaderboards, automatic run submission, device-key identity with
              editable name, cloud save backup/restore and the ONLINE LADDER
@@ -1476,7 +1483,7 @@ server-authoritative simulation remain out of scope.
           six-step event track, badge + title and local season records.
           Winterfest keeps its cards, bosses, gifts and progress.
 
-    v2.5  The Arsenal  [SHIPPED as 2.5.0]
+    v2.5  The Arsenal  [SHIPPED as 2.5.0, patched in 2.5.1]
           Three evolutions (Absolute Zero, Carpet Bomb, Breach Volley), two
           pacts (RECKLESS, HARVESTER) and Endless Cursed Contracts every 10
           waves past 40 (starting wave 50).

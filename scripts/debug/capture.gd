@@ -2482,6 +2482,22 @@ func _arsenal() -> void:
 	if z_w.frozen_timer > 0.0:
 		fail.append("chill_window_not_reset")
 	# Bosses never freeze; they take the deep chill slow instead.
+	# Three hits, let the chill window lapse, then one more: boss stacks must
+	# expire like a normal zombie's, so the fourth hit is only stack 1 and the
+	# deep chill slow does not trigger.
+	for i in 3:
+		boss.apply_cold(0.3, 3.0, true)
+	var boss_lapse := 0.0
+	while boss_lapse < Balance.ABSOLUTE_ZERO_CHILL_WINDOW + 0.1:
+		boss._tick_status(0.1)
+		boss_lapse += 0.1
+	boss.apply_cold(0.3, 3.0, true)
+	if boss.slow_amount >= Balance.ABSOLUTE_ZERO_BOSS_SLOW - 0.001:
+		fail.append("boss_chill_window_not_reset_%.2f" % boss.slow_amount)
+	# Four hits inside the window still trigger the deep chill slow.
+	boss.chill_stacks = 0
+	boss.slow_amount = 0.0
+	boss.slow_timer = 0.0
 	for i in 4:
 		boss.apply_cold(0.3, 3.0, true)
 	if boss.frozen_timer > 0.0:
